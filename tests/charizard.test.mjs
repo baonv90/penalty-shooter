@@ -61,7 +61,7 @@ test('a fire attack burns once before the goal line, cannot score, and resets th
       scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), renderer: { render() {} },
       ballGroup, pGroup: new THREE.Group(), gkGroup: new THREE.Group(), goalFrame: new THREE.Group(),
       aimArrowGroup: new THREE.Group(), timingRingGroup: new THREE.Group(), net: new THREE.Group(), kicker: {},
-      gkData: { group: keeper, speedMultiplier: 1.65, scale: 1, charizard: { mouth, animate() {} } },
+      gkData: { group: keeper, speedMultiplier: 1.65, scale: 1, pokemon: { mouth, animate() {} } },
       pShirtMat: new THREE.MeshStandardMaterial(), pNumberMat: new THREE.MeshBasicMaterial(),
       ringMat: new THREE.MeshBasicMaterial(), innerCircleMat: new THREE.MeshBasicMaterial(), stadiumData: {},
     };

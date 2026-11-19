@@ -97,7 +97,7 @@ test('keepers can read a red shot when the same roll fails to read a green shot'
   const originalRandom = Math.random;
   try {
     for (const difficulty of ['easy', 'medium', 'hard']) {
-      for (const type of ['human', 'bear', 'skunk']) {
+      for (const type of ['human', 'pidgey', 'gyarados']) {
         const roll = difficulty === 'easy' ? 0.3 : difficulty === 'medium' ? 0.45 : 0.55;
         const dive = scale => {
           let first = true;
@@ -109,7 +109,7 @@ test('keepers can read a red shot when the same roll fails to read a green shot'
           return chooseKeeperDive(2, difficulty, type, scale);
         };
         assert.equal(dive(1.3), 0, `${difficulty}/${type} guesses on green`);
-        assert.equal(dive(3), 2, `${difficulty}/${type} reads red`);
+        assert.equal(dive(3), 1.6, `${difficulty}/${type} reads red`);
       }
     }
   } finally {

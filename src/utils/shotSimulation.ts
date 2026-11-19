@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Difficulty, GKType } from "../store/gameStore";
 
 export const SHOT_GRAVITY = 9.81;
+export const KEEPER_DIVE_REACH = 1.6;
 export const GOAL = { z: -4.04, halfWidth: 3.66, height: 2.44, depth: 1.5 };
 
 /** Shared by the aim indicator and the shot so both point at the same goal position. */
@@ -64,7 +65,7 @@ export function chooseKeeperDive(
   const readsShot =
     Math.random() < readChance * (0.45 + error * 0.75) * greenShotBonus;
   const guess = readsShot ? targetX : (Math.random() * 2 - 1) * 3.1;
-  const reach = type === "bear" ? 1.8 : 2.5;
+  const reach = type === "psyduck" ? 0 : KEEPER_DIVE_REACH;
   return THREE.MathUtils.clamp(
     guess + (Math.random() * 2 - 1) * readingError,
     -reach,

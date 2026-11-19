@@ -71,6 +71,11 @@ public/*
 !public/assets/
 public/assets/*
 !public/assets/charizard/
+!public/assets/pikachu/
+!public/assets/mewtwo/
+!public/assets/psyduck/
+!public/assets/pidgey/
+!public/assets/gyarados/
 !public/assets/fire/
 !public/assets/draco/
 !public/assets/CREDITS.md

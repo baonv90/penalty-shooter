@@ -64,14 +64,15 @@ export function createCharizardKeeper(): GKData {
   };
   return {
     group, scale: 1, speedMultiplier: 1.65, diveHeight: 1.1,
-    charizard: { mouth, animate(time, elapsed, duration, targetY, targetX, action) {
+    pokemon: { mouth, animate(time, elapsed, duration, targetY, targetX, action) {
       const flying = elapsed >= 0 && action === "fly";
       const push = flying ? THREE.MathUtils.smoothstep(elapsed / duration, 0, 1) : 0;
       const settle = flying ? 1 - THREE.MathUtils.smoothstep((elapsed - 0.65) / 0.7, 0, 1) : 1;
-      const flap = Math.sin(time * (flying ? 22 : 5)) * (flying ? 0.65 : 0.16);
+      const attacking = action === "fire" && elapsed >= 0;
+      const flap = Math.sin(time * (attacking ? 14 : flying ? 22 : 5)) * (attacking ? 0.35 : flying ? 0.5 : 0.16);
       pose(0, 0, 0, 1, flap);
       pose(1, 0, 0, 1, -flap);
-      pose(2, 1, 0, 0, action === "fire" && elapsed >= 0 ? 0.6 : 0.06);
+      pose(2, 1, 0, 0, action === "fire" && elapsed >= 0 ? 0.85 : 0.06);
       pose(3, 1, 0, 0, -push * 0.7);
       pose(4, 1, 0, 0, -push * 0.7);
       pose(5, 0, 1, 0, action === "fire" ? Math.atan2(targetX, 4) * 0.35 : 0);
@@ -79,8 +80,8 @@ export function createCharizardKeeper(): GKData {
       group.position.y = flying
         ? push * Math.max(0.2, targetY - 1.05) * settle + Math.sin(Math.min(elapsed / 0.8, 1) * Math.PI) * 0.25
         : 0.025 + Math.sin(time * 3) * 0.02;
-      group.rotation.z = flying ? -Math.sign(targetX) * push * 0.45 * settle : 0;
-      group.rotation.x = flying ? -push * 0.2 * settle : 0;
+      group.rotation.z = flying ? -Math.sign(targetX) * push * 0.3 * settle : 0;
+      group.rotation.x = flying ? -push * 0.15 * settle : attacking ? -0.12 : 0;
     } },
   };
 }

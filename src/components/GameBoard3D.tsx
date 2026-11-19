@@ -145,7 +145,7 @@ export default function GameBoard3D() {
           post: "Post!",
           crossbar: "Crossbar!",
           miss: "Miss!",
-          burn: "Burned!",
+          burn: currentGK?.gkType === "mewtwo" ? "Destroyed!" : currentGK?.gkType === "pikachu" ? "Zapped!" : "Burned!",
         }[outcome],
       );
       resultTimer.current = setTimeout(() => {
@@ -159,7 +159,7 @@ export default function GameBoard3D() {
         recordShot(outcome === "save" || outcome === "burn" ? "miss" : outcome === "crossbar" ? "post" : outcome, matchId);
       }, outcome === "burn" ? 2800 : 1700);
     },
-    [recordShot, matchId],
+    [recordShot, matchId, currentGK?.gkType],
   );
 
   useEffect(() => () => clearTimeout(resultTimer.current), []);

@@ -37,7 +37,7 @@ export default function Settings() {
 
   const handleGkChange = (playerId: number, type: GKType) => {
     setGKType(playerId, type);
-    if (type === "charizard") setGraphicsMode("3d");
+    if (["charizard", "pikachu", "mewtwo", "psyduck", "pidgey", "gyarados"].includes(type)) setGraphicsMode("3d");
   };
 
   return (
@@ -156,22 +156,40 @@ export default function Settings() {
                       trait: "Balanced",
                     },
                     {
-                      type: "bear",
-                      icon: "🐻",
-                      label: "Bear",
-                      trait: "Big · Slow",
+                      type: "pidgey",
+                      icon: "🌪️",
+                      label: "Pidgey",
+                      trait: "Fly 67% · Tornado 33%",
                     },
                     {
-                      type: "skunk",
-                      icon: "🦨",
-                      label: "Skunk",
-                      trait: "Small · Fast",
+                      type: "gyarados",
+                      icon: "🌊",
+                      label: "Gyarados",
+                      trait: "Tail 67% · Water 33%",
                     },
                     {
                       type: "charizard",
                       icon: "🔥",
                       label: "Dracaufeu",
                       trait: "Fly 66% · Fire 33%",
+                    },
+                    {
+                      type: "pikachu",
+                      icon: "⚡",
+                      label: "Pikachu",
+                      trait: "Jump 67% · Zap 33%",
+                    },
+                    {
+                      type: "mewtwo",
+                      icon: "🟣",
+                      label: "Mewtwo",
+                      trait: "Fly 25% · Destroy 75%",
+                    },
+                    {
+                      type: "psyduck",
+                      icon: "🦆",
+                      label: "Psyduck",
+                      trait: "Always standing",
                     },
                   ] as const
                 ).map(({ type, icon, label, trait }) => (

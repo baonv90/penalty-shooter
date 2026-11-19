@@ -82,6 +82,36 @@ export function createCharizardFire() {
     return { positions, sizes, alphas, points };
   };
   const sparks = makeParticles(70, true);
+  const boltPositions = new THREE.Float32BufferAttribute(new Float32Array(6 * 16 * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const boltGeometry = new THREE.BufferGeometry();
+  boltGeometry.setAttribute("position", boltPositions);
+  const bolts = new THREE.LineSegments(boltGeometry, new THREE.LineBasicMaterial({
+    color: 0xfff59a, transparent: true, opacity: 1, blending: THREE.AdditiveBlending,
+    depthWrite: false, toneMapped: false,
+  }));
+  bolts.frustumCulled = false;
+  group.add(bolts);
+  const field = new THREE.Mesh(new THREE.IcosahedronGeometry(0.38, 1),
+    new THREE.MeshBasicMaterial({ color: 0xffe544, wireframe: true, transparent: true,
+      opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  group.add(field);
+  const energyBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.13, 1, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffe96a, transparent: true, opacity: 0.35,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  group.add(energyBeam);
+  const shockwave = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 32),
+    new THREE.MeshBasicMaterial({ color: 0xff9a32, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  group.add(shockwave);
+  const ringMaterial = new THREE.MeshBasicMaterial({ color: 0xbd65ff, transparent: true,
+    opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const ringGeometry = new THREE.TorusGeometry(1, 0.07, 6, 40);
+  const rings = Array.from({ length: 3 }, () => {
+    const ring = new THREE.Mesh(ringGeometry, ringMaterial);
+    ring.frustumCulled = false;
+    group.add(ring);
+    return ring;
+  });
   const smoke = makeParticles(32, false);
   const ash = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0),
     new THREE.MeshStandardMaterial({ color: 0x77716a, roughness: 1 }), 36);
@@ -107,6 +137,7 @@ export function createCharizardFire() {
   const end = new THREE.Vector3();
   const axis = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
+  const forward = new THREE.Vector3(0, 0, 1);
   const transform = new THREE.Object3D();
   let age = -1;
   const reset = () => {
@@ -117,7 +148,7 @@ export function createCharizardFire() {
   reset();
   return { group, light, reset,
     destroyBall(position: THREE.Vector3) { impact.copy(position); age = 0; },
-    update(delta: number, time: number, mouth: THREE.Object3D | undefined, ball: THREE.Vector3, breathing: boolean) {
+    update(delta: number, time: number, mouth: THREE.Object3D | undefined, ball: THREE.Vector3, breathing: boolean, electric = false, psychic = false) {
       if (age >= 0) age += delta;
       const burning = age >= 0;
       group.visible = breathing || (burning && age < 2.7);
@@ -125,40 +156,94 @@ export function createCharizardFire() {
       burningBall.visible = burning && age < 0.24;
       burningBall.position.copy(impact);
       burningBall.scale.setScalar(Math.max(0.001, 1 - age / 0.24));
-      emberShell.scale.setScalar(1 + Math.sin(time * 80) * 0.2);
+      emberShell.scale.setScalar(1.7 + Math.sin(time * 80) * 0.3);
       mouth?.getWorldPosition(origin);
       end.copy(burning ? impact : ball);
       axis.subVectors(end, origin);
       const length = axis.length();
       axis.normalize();
       uniforms.time.value = time;
-      uniforms.opacity.value = breathing ? (burning ? Math.max(0, 1 - age / 0.35) : 0.75) : 0;
+      uniforms.opacity.value = breathing ? (burning ? Math.max(0, 1 - age / 0.65) : 0.9) : 0;
       flames.forEach((flame, i) => {
         const t = i / flames.length;
         flame.position.lerpVectors(origin, end, t);
         flame.quaternion.setFromUnitVectors(up, axis);
         flame.rotateY(time * 7 + i * 2);
-        const width = (0.22 + t * 0.66) * (1 + Math.sin(time * 35 + i) * 0.15);
-        flame.scale.set(width, length / 5, width);
-        flame.visible = uniforms.opacity.value > 0;
+        const width = (0.38 + t * 1.05) * (1 + Math.sin(time * 35 + i) * 0.15);
+        flame.scale.set(width, length / 4, width);
+        flame.visible = !electric && uniforms.opacity.value > 0;
       });
+      const electricActive = electric && uniforms.opacity.value > 0;
+      bolts.visible = field.visible = electricActive;
+      energyBeam.visible = electricActive;
+      if (electricActive) {
+        energyBeam.position.lerpVectors(origin, end, 0.5);
+        energyBeam.quaternion.setFromUnitVectors(up, axis);
+        energyBeam.scale.set(psychic ? 1.8 : 1.25, length, psychic ? 1.8 : 1.25);
+        energyBeam.material.color.setHex(psychic ? 0xaf45ff : 0xffdf33);
+        energyBeam.material.opacity = uniforms.opacity.value * (0.4 + Math.sin(time * 45) * 0.1);
+      }
+      shockwave.visible = burning && age < 0.65;
+      if (shockwave.visible) {
+        shockwave.position.copy(impact);
+        shockwave.quaternion.setFromUnitVectors(forward, axis);
+        shockwave.scale.setScalar(0.25 + age * 3.2);
+        shockwave.material.color.setHex(psychic ? 0xc87aff : electric ? 0xffed66 : 0xff9a32);
+        shockwave.material.opacity = Math.max(0, 1 - age / 0.65) * 0.85;
+      }
+      bolts.material.color.setHex(psychic ? 0xe4adff : 0xfff59a);
+      field.material.color.setHex(psychic ? 0xaa44ff : 0xffe544);
+      for (let i = 0; i < rings.length; i++) {
+        const ring = rings[i];
+        ring.visible = psychic && electricActive;
+        if (!ring.visible) continue;
+        const travel = (time * 2.5 + i / rings.length) % 1;
+        ring.position.lerpVectors(origin, end, travel);
+        ring.quaternion.setFromUnitVectors(forward, axis);
+        ring.scale.setScalar(0.3 + travel * 1.15);
+      }
+      ringMaterial.opacity = uniforms.opacity.value;
+      if (electricActive) {
+        bolts.material.opacity = uniforms.opacity.value;
+        field.position.copy(end);
+        field.rotation.set(time * 9, time * 13, time * 5);
+        field.scale.setScalar(1.8 + Math.sin(time * 65) * 0.35);
+        for (let arc = 0; arc < 6; arc++) {
+          for (let segment = 0; segment < 16; segment++) {
+            for (let edge = 0; edge < 2; edge++) {
+              const step = segment + edge;
+              const t = step / 16;
+              const jitter = Math.sin(t * Math.PI) * 0.65;
+              const phase = Math.floor(time * 30) * 1.7 + step * 13.3 + arc * 4.1;
+              boltPositions.setXYZ((arc * 16 + segment) * 2 + edge,
+                origin.x + (end.x - origin.x) * t + Math.sin(phase) * jitter,
+                origin.y + (end.y - origin.y) * t + Math.cos(phase * 1.3) * jitter,
+                origin.z + (end.z - origin.z) * t + Math.sin(phase * 0.7) * jitter);
+            }
+          }
+        }
+        boltPositions.needsUpdate = true;
+      }
+      sparks.points.material.uniforms.color.value.setHex(psychic ? 0xc875ff : electric ? 0xffee55 : 0xff9b20);
+      emberShell.material.color.setHex(psychic ? 0xd099ff : electric ? 0xfff5a0 : 0xff8a12);
+      light.color.setHex(psychic ? 0xa244ff : electric ? 0xffdf45 : 0xff6a12);
       light.position.copy(burning ? impact : origin);
-      light.intensity = breathing ? (burning ? Math.max(0, 12 * (1 - age / 0.5)) : 8) : 0;
+      light.intensity = breathing ? (burning ? Math.max(0, 18 * (1 - age / 0.7)) : 12) : 0;
       for (let i = 0; i < sparks.positions.count; i++) {
         const t = (time * 4 + i * 0.137) % 1;
-        const r = (0.06 + t * 0.4) * Math.sin(i * 9.1);
+        const r = (0.1 + t * 0.65) * Math.sin(i * 9.1);
         sparks.positions.setXYZ(i, origin.x + (end.x - origin.x) * t + r,
           origin.y + (end.y - origin.y) * t + Math.cos(i * 4 + time * 12) * r,
           origin.z + (end.z - origin.z) * t + Math.sin(i * 3 + time * 9) * r);
-        sparks.sizes.setX(i, 0.04 + (i % 4) * 0.02);
+        sparks.sizes.setX(i, 0.07 + (i % 4) * 0.035);
         sparks.alphas.setX(i, breathing ? Math.max(0, 1 - Math.max(age, 0) / 0.7) : 0);
       }
       for (let i = 0; i < smoke.positions.count; i++) {
         const a = Math.max(0, age - i * 0.012);
-        const spread = 0.08 + a * 0.22;
+        const spread = 0.12 + a * 0.35;
         smoke.positions.setXYZ(i, impact.x + Math.sin(i * 8.3 + a) * spread + a * 0.12,
           impact.y + a * (0.5 + i % 4 * 0.08), impact.z + Math.cos(i * 5.1) * spread);
-        smoke.sizes.setX(i, 0.12 + a * 0.38);
+        smoke.sizes.setX(i, 0.2 + a * 0.5);
         smoke.alphas.setX(i, burning ? Math.min(1, a * 8) * Math.max(0, 1 - a / 2.6) * 0.32 : 0);
       }
       ash.visible = burning;

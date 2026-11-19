@@ -4,32 +4,37 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 
-let assets: Promise<void> | undefined;
-let dragon: THREE.Group | undefined;
-let fire: THREE.Group | undefined;
+type AssetKind = "dragon" | "fire" | "pikachu" | "mewtwo" | "psyduck" | "pidgey" | "gyarados";
+const templates = new Map<AssetKind, THREE.Group>();
+const pending = new Map<AssetKind, Promise<void>>();
 
-export function preloadCharizardAssets() {
-  if (!assets) {
+export function preloadCharizardAssets(types: readonly string[] = ["charizard"]) {
+  const kinds = new Set<AssetKind>();
+  for (const type of types) {
+    if (type === "charizard") kinds.add("dragon");
+    if (type === "pikachu" || type === "mewtwo" || type === "psyduck" || type === "pidgey" || type === "gyarados") kinds.add(type);
+    if (type === "charizard" || type === "pikachu" || type === "mewtwo") kinds.add("fire");
+  }
+  return Promise.all([...kinds].map(kind => {
+    if (pending.has(kind)) return pending.get(kind)!;
     const decoder = new DRACOLoader().setDecoderPath("/assets/draco/");
     const loader = new GLTFLoader().setDRACOLoader(decoder).setMeshoptDecoder(MeshoptDecoder);
-    assets = Promise.all([
-      loader.loadAsync("/assets/charizard/charizard.glb"),
-      loader.loadAsync("/assets/fire/campfire.glb"),
-    ]).then(([character, flame]) => {
-      dragon = character.scene;
-      fire = flame.scene;
+    const path = kind === "dragon" ? "charizard/charizard" : kind === "fire" ? "fire/campfire" : `${kind}/${kind}`;
+    const loaded = loader.loadAsync(`/assets/${path}.glb`).then(asset => {
+      templates.set(kind, asset.scene);
     }).catch(error => {
-      assets = undefined;
+      pending.delete(kind);
       throw error;
     }).finally(() => decoder.dispose());
-  }
-  return assets;
+    pending.set(kind, loaded);
+    return loaded;
+  })).then(() => {});
 }
 
 /** Each keeper owns its resources; disposing a scene must not invalidate the cached model. */
-export function cloneCharizardAsset(kind: "dragon" | "fire") {
-  const template = kind === "dragon" ? dragon : fire;
-  if (!template) throw new Error("Dracaufeu assets have not finished loading");
+export function cloneCharizardAsset(kind: AssetKind) {
+  const template = templates.get(kind);
+  if (!template) throw new Error(`${kind} assets have not finished loading`);
   const instance = clone(template) as THREE.Group;
   const textures = new Map<THREE.Texture, THREE.Texture>();
   instance.traverse(object => {

@@ -58,7 +58,7 @@ export default function Penalty3D({
 }: Penalty3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const stadiumId = useGameStore(state => state.stadiumId);
-  const needsCharizard = players.some(player => player.gkType === "charizard") || gkType === "charizard";
+  const needsPokemon = players.some(player => ["charizard", "pikachu", "mewtwo", "psyduck", "pidgey", "gyarados"].includes(player.gkType)) || ["charizard", "pikachu", "mewtwo", "psyduck", "pidgey", "gyarados"].includes(gkType);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
@@ -241,31 +241,6 @@ export default function Penalty3D({
 
       scene.add(ballGroup);
 
-      // --- HIỆU ỨNG KHÓI CHO CHỒN (SKUNK) ---
-      const smokeGroup = new THREE.Group();
-      {
-        const smokeMat = new THREE.MeshBasicMaterial({
-          color: 0x888888,
-          transparent: true,
-          opacity: 0.9,
-        });
-        // Tạo 5 khối cầu khói lơ lửng quanh vùng timing ring
-        const smokeGeometry = new THREE.SphereGeometry(0.6, 12, 8);
-        for (let i = 0; i < 10; i++) {
-          const smoke = new THREE.Mesh(smokeGeometry, smokeMat);
-          smoke.position.set(
-            (Math.random() - 0.5) * 1.5,
-            (Math.random() - 0.5) * 2.5,
-            (Math.random() - 0.5) * 1.5
-          );
-          smokeGroup.add(smoke);
-        }
-        // Gắn khói vào đúng vị trí vòng canh nhịp
-        smokeGroup.position.copy(timingRingGroup.position);
-        smokeGroup.position.z -= 0; // Dịch ra sau xíu
-        scene.add(smokeGroup);
-      }
-
       // 6. CẦU THỦ VÀ THỦ MÔN
       const skinMat = new THREE.MeshStandardMaterial({
         color: 0xffdbac,
@@ -359,7 +334,6 @@ export default function Penalty3D({
         gkData,
         gkGroup,
         goalFrame,
-        smokeGroup,
         pShirtMat,
         pNumberMat,
         ringMat,
@@ -409,18 +383,18 @@ export default function Penalty3D({
         setLoadError(true);
       }
     };
-    if (needsCharizard) {
+    if (needsPokemon) {
       setLoading(true);
-      void preloadCharizardAssets().then(start).catch(error => {
+      void preloadCharizardAssets([...players.map(player => player.gkType), ...(gkType ? [gkType] : [])]).then(start).catch(error => {
         if (cancelled) return;
-        console.error("Could not load Dracaufeu", error);
+        console.error("Could not load Pokémon", error);
         setLoading(false);
         setLoadError(true);
       });
     } else start();
     return () => { cancelled = true; cleanup?.(); };
 
-  }, [startAnimation, createEntrance, stadiumId, needsCharizard]);
+  }, [startAnimation, createEntrance, stadiumId, needsPokemon]);
 
   return (
     <div

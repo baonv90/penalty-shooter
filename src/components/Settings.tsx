@@ -37,11 +37,11 @@ export default function Settings() {
 
   const handleGkChange = (playerId: number, type: GKType) => {
     setGKType(playerId, type);
+    if (type === "charizard") setGraphicsMode("3d");
   };
 
   return (
     <div className="match-settings text-white w-full mx-auto">
-
       <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 mb-4">
         <div>
           <label
@@ -146,7 +146,7 @@ export default function Settings() {
               <legend className="text-xs font-bold text-slate-400 mb-2 uppercase">
                 Goalkeeper
               </legend>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {(
                   [
                     {
@@ -166,6 +166,12 @@ export default function Settings() {
                       icon: "🦨",
                       label: "Skunk",
                       trait: "Small · Fast",
+                    },
+                    {
+                      type: "charizard",
+                      icon: "🔥",
+                      label: "Dracaufeu",
+                      trait: "Fly 66% · Fire 33%",
                     },
                   ] as const
                 ).map(({ type, icon, label, trait }) => (
@@ -224,7 +230,9 @@ export default function Settings() {
       </div>
 
       <fieldset className="mb-5 min-w-0">
-        <legend className="block text-xs font-bold text-gray-400 mb-3 uppercase tracking-wider">Stadium</legend>
+        <legend className="block text-xs font-bold text-gray-400 mb-3 uppercase tracking-wider">
+          Stadium
+        </legend>
         <StadiumPicker />
       </fieldset>
 

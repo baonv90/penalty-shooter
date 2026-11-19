@@ -9,6 +9,9 @@ import { animateKicker, KICK_CONTACT_TIME } from "../utils/playerAnimation";
 import { GOAL, SHOT_GRAVITY, launchShot, keeperReaction, isInsideGoal, constrainScoredBall, getAimTargetX } from "../utils/shotSimulation";
 import { playCheer, playGroan, playKick } from "../utils/audio";
 import { StadiumData } from "../utils/models";
+import { chooseCharizardAction, type CharizardAction } from "../utils/charizardKeeper";
+import { createCharizardFire } from "../utils/charizardFire";
+import { playFireBreath } from "../utils/audio";
 
 export interface PhysicsElements {
   updateNet?: (intensity: number) => void;
@@ -79,6 +82,11 @@ export function usePenaltyPhysics(propsRef: React.MutableRefObject<Penalty3DProp
     let lastCrowdUpdate = -Infinity;
     let resolved = false;
     let goalScored = false;
+    let charizardAction: CharizardAction | null = null;
+    let ballBurned = false;
+    const fire = propsRef.current.players.some(player => player.gkType === "charizard")
+      ? createCharizardFire() : undefined;
+    if (fire) elements.scene.add(fire.group, fire.light);
     const resolve = (outcome: import("../utils/penaltyPhysics").ShotOutcome) => {
       if (resolved) return;
       resolved = true;
@@ -174,12 +182,14 @@ export function usePenaltyPhysics(propsRef: React.MutableRefObject<Penalty3DProp
       const shooting = phase === "shooting" || phase === "result";
       const wasKicked = state.ballStartKick;
       if (shooting) {
+        if (gkData.charizard && !charizardAction) charizardAction = chooseCharizardAction();
         shotElapsed += delta;
         animateKicker(kicker, pGroup, shotElapsed, ballTarget[0]);
         if (!state.ballStartKick && shotElapsed >= KICK_CONTACT_TIME) {
           state.ballStartKick = true;
           launchShot(state.reboundVel, ballTarget, propsRef.current.shotSpeed ?? 19);
           playKick();
+          if (charizardAction === "fire") playFireBreath();
         }
       } else {
         shotElapsed = 0;
@@ -190,6 +200,10 @@ export function usePenaltyPhysics(propsRef: React.MutableRefObject<Penalty3DProp
         state.hasBounced = false;
         resolved = false;
         goalScored = false;
+        charizardAction = null;
+        ballBurned = false;
+        fire?.reset();
+        ballGroup.visible = true;
         state.netBulgeTime = 0;
         ballGroup.position.set(0, BALL_RADIUS, 2);
         ballGroup.rotation.set(0, 0, 0);
@@ -201,7 +215,14 @@ export function usePenaltyPhysics(propsRef: React.MutableRefObject<Penalty3DProp
       // A committed, delayed push-off: the keeper cannot follow subsequent ball movement.
       const reaction = keeperReaction(propsRef.current.difficulty ?? "medium", gkData.speedMultiplier);
       const diveElapsed = shotElapsed - KICK_CONTACT_TIME - reaction;
-      if (shooting && diveElapsed >= 0) {
+      if (gkData.charizard) {
+        divePose.duration = 0.4 / Math.sqrt(gkData.speedMultiplier);
+        const progress = THREE.MathUtils.clamp(diveElapsed / divePose.duration, 0, 1);
+        gkGroup.position.x = charizardAction === "fly"
+          ? (gkTargetX ?? 0) * THREE.MathUtils.smoothstep(progress, 0, 1) : 0;
+        gkData.charizard.animate(time, shooting ? (charizardAction === "fire" ? shotElapsed - KICK_CONTACT_TIME + 0.1 : diveElapsed) : -1,
+          divePose.duration, ballTarget[1], ballTarget[0], charizardAction);
+      } else if (shooting && diveElapsed >= 0) {
         divePose.elapsed = diveElapsed;
         divePose.duration = 0.4 / Math.sqrt(gkData.speedMultiplier);
         divePose.targetX = gkTargetX ?? 0;
@@ -213,7 +234,7 @@ export function usePenaltyPhysics(propsRef: React.MutableRefObject<Penalty3DProp
         animateGoalkeeper(gkData, time, delta, false, 0);
       }
 
-      if (state.ballStartKick) {
+      if (state.ballStartKick && !ballBurned) {
         // Small integration steps keep gravity, ground bounces and collisions stable on slow frames.
         let remaining = wasKicked ? delta : Math.max(0, shotElapsed - KICK_CONTACT_TIME);
         if (!state.hasBounced) {
@@ -224,6 +245,17 @@ export function usePenaltyPhysics(propsRef: React.MutableRefObject<Penalty3DProp
           const step = Math.min(remaining, 1 / 120);
           remaining -= step;
           flightElapsed += step;
+          if (charizardAction === "fire" && flightElapsed >= Math.min(0.14, (2 - GOAL.z) / (propsRef.current.shotSpeed ?? 19) * 0.55)) {
+            // Consume the ball before goal-line/collision resolution; this shot can only be a save.
+            ballBurned = true;
+            ballGroup.visible = false;
+            state.hasBounced = true;
+            state.reboundVel.set(0, 0, 0);
+            fire?.destroyBall(ballGroup.position);
+            resolve("burn");
+            playGroan();
+            break;
+          }
           postCooldown = Math.max(0, postCooldown - step);
           nextPosition.copy(ballGroup.position).addScaledVector(state.reboundVel, step);
           nextPosition.y -= 0.5 * SHOT_GRAVITY * step * step;
@@ -301,6 +333,9 @@ export function usePenaltyPhysics(propsRef: React.MutableRefObject<Penalty3DProp
           }
         }
       }
+
+      fire?.update(delta, time, gkData.charizard?.mouth, ballGroup.position,
+        charizardAction === "fire" && state.ballStartKick);
 
       if (state.netBulgeTime > 0) state.netBulgeTime = Math.max(0, state.netBulgeTime - delta);
       elements.updateNet?.(state.netBulgeTime / 0.25);

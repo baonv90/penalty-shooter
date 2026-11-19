@@ -2,12 +2,17 @@ import * as THREE from "three";
 import { createFaceTexture } from "./textures";
 import { createHumanoid } from "./models";
 import type { GKType } from "../store/gameStore";
+import { createCharizardKeeper, type CharizardAction } from "./charizardKeeper";
 
 export interface GKData {
   group: THREE.Group;
   scale: number;
   speedMultiplier: number;
   diveHeight?: number;
+  charizard?: {
+    mouth: THREE.Object3D;
+    animate: (time: number, elapsed: number, duration: number, targetY: number, targetX: number, action: CharizardAction | null) => void;
+  };
   armL?: THREE.Object3D;
   armR?: THREE.Object3D;
   pose?: { head: THREE.Group; legL: THREE.Object3D; legR: THREE.Object3D };
@@ -21,6 +26,7 @@ export interface GKData {
 }
 
 export function createGoalkeeper(type: GKType = "human"): GKData {
+  if (type === "charizard") return createCharizardKeeper();
   return type === "human" ? createHumanGK() : createAnimalGK(type);
 }
 

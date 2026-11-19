@@ -41,6 +41,27 @@ export const toggleMute = () => {
 
 export const getIsMuted = () => isMuted;
 
+export const playFireBreath = () => {
+  if (isMuted) return;
+  initAudio();
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = getNoiseBuffer(1.5);
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(450, now);
+  filter.frequency.exponentialRampToValueAtTime(2600, now + 0.12);
+  filter.frequency.exponentialRampToValueAtTime(180, now + 0.7);
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(0.3, now + 0.08);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+  noise.connect(filter).connect(gain).connect(audioCtx.destination);
+  noise.start(now);
+  noise.stop(now + 0.8);
+};
+
 // Tiếng lầm rầm ambient của khán đài khi đang diễn ra trận đấu
 export const startAmbientCrowd = () => {
   if (ambientInterval || isMuted) return;

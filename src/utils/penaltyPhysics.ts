@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 export const BALL_RADIUS = 0.15;
-export type ShotOutcome = "goal" | "save" | "post" | "crossbar" | "miss";
+export type ShotOutcome = "goal" | "save" | "post" | "crossbar" | "miss" | "burn";
 
 interface CollisionNode {
   bounds: THREE.Box3;
@@ -45,18 +45,44 @@ function getCollisionTree(geometry: THREE.BufferGeometry): CollisionNode {
 
 /** A swept sphere against posed triangles, filtered by cached local geometry trees. */
 export function createKeeperCollision(root: THREE.Object3D) {
-  const meshes: { mesh: THREE.Mesh; tree: CollisionNode; inverse: THREE.Matrix4; bounds: THREE.Box3; radiusScale: number }[] = [];
+  const meshes: { mesh: THREE.Mesh; geometry: THREE.BufferGeometry; tree: CollisionNode; inverse: THREE.Matrix4; bounds: THREE.Box3; radiusScale: number }[] = [];
   root.traverse((object) => {
     if (object instanceof THREE.Mesh && object.geometry.attributes.position) {
-      if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
-      meshes.push({ mesh: object, tree: getCollisionTree(object.geometry),
+      const geometry = object instanceof THREE.SkinnedMesh ? object.geometry.clone() : object.geometry;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      meshes.push({ mesh: object, geometry, tree: getCollisionTree(geometry),
         inverse: new THREE.Matrix4(), bounds: new THREE.Box3(), radiusScale: 1 });
     }
   });
+  const posedVertex = new THREE.Vector3();
+  const refit = (node: CollisionNode, geometry: THREE.BufferGeometry) => {
+    node.bounds.makeEmpty();
+    if (node.indices) {
+      for (const triangle of node.indices) {
+        for (let j = 0; j < 3; j++) {
+          posedVertex.fromBufferAttribute(geometry.attributes.position, geometry.index ? geometry.index.getX(triangle * 3 + j) : triangle * 3 + j);
+          node.bounds.expandByPoint(posedVertex);
+        }
+      }
+    } else {
+      refit(node.left!, geometry);
+      refit(node.right!, geometry);
+      node.bounds.union(node.left!.bounds).union(node.right!.bounds);
+    }
+  };
   const prepare = () => {
     root.updateWorldMatrix(true, true);
     for (const entry of meshes) {
-      entry.bounds.copy(entry.mesh.geometry.boundingBox!).applyMatrix4(entry.mesh.matrixWorld);
+      if (entry.mesh instanceof THREE.SkinnedMesh) {
+        entry.mesh.skeleton.update();
+        const positions = entry.geometry.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < positions.count; i++) {
+          entry.mesh.getVertexPosition(i, posedVertex);
+          positions.setXYZ(i, posedVertex.x, posedVertex.y, posedVertex.z);
+        }
+        refit(entry.tree, entry.geometry);
+      }
+      entry.bounds.copy(entry.tree.bounds).applyMatrix4(entry.mesh.matrixWorld);
       entry.inverse.copy(entry.mesh.matrixWorld).invert();
       const m = entry.inverse.elements;
       // Frobenius norm conservatively bounds inverse scale, including nonuniform scale/shear.
@@ -89,8 +115,8 @@ export function createKeeperCollision(root: THREE.Object3D) {
       localStart.copy(start).applyMatrix4(entry.inverse);
       localEnd.copy(end).applyMatrix4(entry.inverse);
       localSweep.makeEmpty().expandByPoint(localStart).expandByPoint(localEnd).expandByScalar(radius * entry.radiusScale);
-      const positions = mesh.geometry.attributes.position;
-      const index = mesh.geometry.index;
+      const positions = entry.geometry.attributes.position;
+      const index = entry.geometry.index;
       stack.length = 0;
       stack.push(entry.tree);
       while (stack.length) {

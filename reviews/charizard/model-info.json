@@ -1,0 +1,23 @@
+{
+  "bytes": 173672,
+  "asset": {
+    "generator": "glTF-Transform v4.3.0",
+    "version": "2.0"
+  },
+  "meshes": 5,
+  "materials": 5,
+  "skins": 1,
+  "animations": [
+    "Chariard_dizzy"
+  ],
+  "triangles": 6218,
+  "textures": 5,
+  "externalUris": [],
+  "source": "https://github.com/huanghdm88/pokemon-3d-models/blob/main/assets/garden/models/6.glb",
+  "upstream": "https://github.com/Pokemon-3D-api/assets/blob/429de1288cea0d43f5b4f56305d2276e94239d65/models/opt/regular/6.glb",
+  "sha256": "1dc18de231df4ba6fcc2c2ee9f9d483c2f33478bca52cf83357a5c9188c3076e",
+  "requiredExtensions": [
+    "EXT_texture_webp",
+    "KHR_draco_mesh_compression"
+  ]
+}

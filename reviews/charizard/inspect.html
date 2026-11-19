@@ -1,0 +1,42 @@
+<!doctype html><html><body><p>Asset inspection</p><script type="module">
+import * as THREE from '/node_modules/three/build/three.module.js';
+import { preloadCharizardAssets, cloneCharizardAsset } from '/src/utils/charizardAssets.ts';
+import { createCharizardKeeper } from '/src/utils/charizardKeeper.ts';
+import { createCharizardFire } from '/src/utils/charizardFire.ts';
+window.inspectAsset = async () => {
+  await preloadCharizardAssets();
+  const result = {};
+  for (const kind of ['dragon','fire']) {
+    const model = cloneCharizardAsset(kind);
+    model.updateMatrixWorld(true);
+    model.traverse(o => { if (o.isSkinnedMesh) o.skeleton.update(); });
+    const box = new THREE.Box3().setFromObject(model,true);
+    result[kind] = {bounds:[box.min.toArray(),box.max.toArray()], bones:{}, meshes:[]};
+    model.traverse(o=>{ if (/^(Head|Neck1|Tongue|Jaw|LFeeler1|RFeeler1|Tail1)_/.test(o.name)) result[kind].bones[o.name] = o.getWorldPosition(new THREE.Vector3()).toArray(); if(o.isMesh)result[kind].meshes.push({name:o.name,vertices:o.geometry.attributes.position.count}); });
+  }
+  return result;
+};
+window.previewKeeper = async (action = 'fly', age = 0.18) => {
+  await preloadCharizardAssets();
+  const renderer = new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+  renderer.setSize(960,640);
+  document.body.replaceChildren(renderer.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x182a35);
+  scene.add(new THREE.HemisphereLight(0xddeeff,0x546c33,3));
+  const sun = new THREE.DirectionalLight(0xffffff,3);sun.position.set(3,7,5);scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(20,20),new THREE.MeshStandardMaterial({color:0x39764b}));ground.rotation.x=-Math.PI/2;scene.add(ground);
+  const keeper=createCharizardKeeper();keeper.group.position.z=-3.9;scene.add(keeper.group);
+  const camera=new THREE.PerspectiveCamera(45,960/640,.1,100);camera.position.set(4,3,7);camera.lookAt(0,1,-2.5);
+  const effects=createCharizardFire();scene.add(effects.group,effects.light);
+  keeper.group.position.x=action==='fly'?1.8:0;
+  keeper.charizard.animate(2,action==='fly'?.2:.2,.32,2,2,action);
+  const ball=new THREE.Vector3(1,1.2,-1);
+  if(action==='fire')effects.destroyBall(ball);
+  effects.update(age,2,keeper.charizard.mouth,ball,action==='fire');
+  scene.updateMatrixWorld(true);
+  scene.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.update();});
+  renderer.render(scene,camera);
+  window.preview={scene,keeper,effects,renderer,camera};
+  return { mouth:keeper.charizard.mouth.getWorldPosition(new THREE.Vector3()).toArray(), bounds:new THREE.Box3().setFromObject(keeper.group,true).getSize(new THREE.Vector3()).toArray(), triangles:renderer.info.render.triangles };
+};
+</script></body></html>

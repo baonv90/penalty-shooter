@@ -145,6 +145,7 @@ export default function GameBoard3D() {
           post: "Post!",
           crossbar: "Crossbar!",
           miss: "Miss!",
+          burn: "Burned!",
         }[outcome],
       );
       resultTimer.current = setTimeout(() => {
@@ -155,8 +156,8 @@ export default function GameBoard3D() {
         controlsRef.current.aimValue = 0.5;
         setPhase("aiming");
         shotResolved.current = false;
-        recordShot(outcome === "save" ? "miss" : outcome === "crossbar" ? "post" : outcome, matchId);
-      }, 1700);
+        recordShot(outcome === "save" || outcome === "burn" ? "miss" : outcome === "crossbar" ? "post" : outcome, matchId);
+      }, outcome === "burn" ? 2800 : 1700);
     },
     [recordShot, matchId],
   );

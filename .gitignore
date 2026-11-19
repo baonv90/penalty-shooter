@@ -67,7 +67,13 @@ node_modules/
 /out/
 dist/
 /dist/
-public/
+public/*
+!public/assets/
+public/assets/*
+!public/assets/charizard/
+!public/assets/fire/
+!public/assets/draco/
+!public/assets/CREDITS.md
 
 # misc
 .DS_Store

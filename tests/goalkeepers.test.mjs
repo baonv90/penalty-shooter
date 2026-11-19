@@ -7,7 +7,7 @@ const bundle = await build({
   entryPoints: [new URL('../src/utils/goalkeepers.ts', import.meta.url).pathname],
   bundle: true, write: false, format: 'esm', platform: 'node', external: ['three'],
 });
-const source = bundle.outputFiles[0].text.replaceAll('"three"', JSON.stringify(import.meta.resolve('three')));
+const source = bundle.outputFiles[0].text.replace(/"(three(?:\/[^"\n]+)?)"/g, (_, name) => JSON.stringify(import.meta.resolve(name)));
 const { createGoalkeeper, animateGoalkeeper } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
 for (const type of ['bear', 'skunk']) {

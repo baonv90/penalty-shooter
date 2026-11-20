@@ -1,3 +1,4 @@
+import { isTVMode } from "./tvPreset";
 import * as THREE from "three";
 
 /** Fine blades, uneven growth and occasional dry grass on a single seamless surface. */
@@ -39,13 +40,13 @@ export function createGardenGrassMaterial(width: number, depth: number) {
     result.repeat.set(width / 5, depth / 5);
     result.generateMipmaps = true;
     result.minFilter = THREE.LinearMipmapLinearFilter; result.magFilter = THREE.LinearFilter;
-    result.anisotropy = 4;
+    result.anisotropy = isTVMode() ? 2 : 4;
     if (color) result.colorSpace = THREE.SRGBColorSpace;
     result.needsUpdate = true;
     return result;
   };
   const material = new THREE.MeshStandardMaterial({
-    map: texture(colors, true), bumpMap: texture(heights), bumpScale: 0.035, roughness: 1,
+    map: texture(colors, true), bumpMap: isTVMode() ? null : texture(heights), bumpScale: 0.035, roughness: 1,
   });
   material.name = "textured-garden-grass";
   return material;

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { STADIUMS } from "../constants/stadiums";
 import { useGameStore } from "../store/gameStore";
 import { createStadiumMiniature } from "./stadium/createStadiumMiniature";
+import { isTVMode } from "../utils/tvPreset";
 import { disposeScene } from "../utils/penaltyPhysics";
 
 let cachedPreviews: Record<string, string> | null = null;
@@ -18,8 +19,9 @@ export default function StadiumPicker() {
     let renderer: THREE.WebGLRenderer | undefined;
     try {
       // Render venue stills with one temporary context. No idle thumbnail loops.
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-      renderer.setSize(560, 360);
+      const tvMode = isTVMode();
+      renderer = new THREE.WebGLRenderer({ antialias: !tvMode, alpha: true });
+      renderer.setSize(tvMode ? 280 : 560, tvMode ? 180 : 360);
       renderer.setPixelRatio(1);
       const camera = new THREE.PerspectiveCamera(38, 560 / 360, 0.1, 500);
       camera.position.set(110, 105, 125);

@@ -21,6 +21,9 @@ import { usePenaltyPhysics } from "../hooks/usePenaltyPhysics";
 import { BALL_RADIUS, disposeScene, ShotOutcome } from "../utils/penaltyPhysics";
 import { Difficulty, GKType, Player, useGameStore } from "../store/gameStore";
 import { preloadCharizardAssets } from "../utils/charizardAssets";
+import { isTVMode, sizeRenderer } from "../utils/tvPreset";
+import { optimizeStaticScene } from "../utils/optimizeStaticScene";
+import type { createTVProfiler } from "../utils/tvProfiler";
 import { getStadium } from "../constants/stadiums";
 
 export interface Penalty3DProps {
@@ -58,6 +61,13 @@ export default function Penalty3D({
 }: Penalty3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const stadiumId = useGameStore(state => state.stadiumId);
+  const preset = useGameStore(state => state.renderPreset);
+  const tvDiagnostics = useGameStore(state => state.tvDiagnostics);
+  const tvMode = isTVMode(preset);
+  const statsRef = useRef<HTMLPreElement>(null);
+  const profilerRef = useRef<ReturnType<typeof createTVProfiler>>();
+  const freezeScenery = useRef(false);
+  const [flickerMarks, setFlickerMarks] = useState(0);
   const needsPokemon = players.some(player => ["charizard", "pikachu", "mewtwo", "psyduck", "pidgey", "gyarados"].includes(player.gkType)) || ["charizard", "pikachu", "mewtwo", "psyduck", "pidgey", "gyarados"].includes(gkType);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -114,14 +124,13 @@ export default function Penalty3D({
       const height = Math.max(container.clientHeight, 1);
 
       // 1. Perspective Camera aspect ratio calculation
-      const camera = new THREE.PerspectiveCamera(getGameCameraFov(width / height, stadiumId), width / height, 0.5, 800);
+      const camera = new THREE.PerspectiveCamera(getGameCameraFov(width / height, stadiumId), width / height, tvMode ? 1 : 0.5, tvMode ? 380 : 800);
       camera.position.set(...getGameCameraPosition(stadiumId));
       camera.lookAt(0, 1.2, -4);
 
       // 2. Renderer sizing
-      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-      renderer.setSize(width, height);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // High-DPI screen support
+      const renderer = new THREE.WebGLRenderer({ antialias: !tvMode, alpha: !tvMode, powerPreference: "high-performance" });
+      sizeRenderer(renderer, width, height, tvMode);
       container.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
@@ -134,7 +143,7 @@ export default function Penalty3D({
       scene.add(new THREE.AmbientLight(0xffffff, 0.8));
       const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
       dirLight.position.set(5, 15, 10);
-      dirLight.castShadow = true;
+      dirLight.castShadow = !tvMode;
       dirLight.shadow.mapSize.width = 1024; // Giảm map size để tối ưu
       dirLight.shadow.mapSize.height = 1024;
       scene.add(dirLight);
@@ -291,11 +300,12 @@ export default function Penalty3D({
         stadiumId
       );
       scene.add(stadiumData.stadiumGroup);
-      scene.add(createStadiumSurroundings(
+      const surroundings = createStadiumSurroundings(
         getHexColor(propsRef.current.players[0]?.jerseyColor),
         getHexColor(propsRef.current.players[1]?.jerseyColor ?? "bg-blue-600"),
         stadiumId
-      ));
+      );
+      scene.add(tvMode ? optimizeStaticScene(surroundings) : surroundings);
       const activity = createStadiumActivity(
         getHexColor(propsRef.current.players[0]?.jerseyColor),
         getHexColor(propsRef.current.players[1]?.jerseyColor ?? "bg-blue-600"),
@@ -316,6 +326,17 @@ export default function Penalty3D({
 
       // START HOOK VẬT LÝ
       const cleanupAnimation = startAnimation({
+        tvMode,
+        diagnostics: tvDiagnostics && statsRef.current ? {
+          output: statsRef.current,
+          freezeScenery: () => freezeScenery.current,
+          onReady: profiler => { profilerRef.current = profiler; },
+        } : undefined,
+        onReady: () => { if (!cancelled) setLoading(false); },
+        onError: error => {
+          console.error("Could not prepare stadium shaders", error);
+          if (!cancelled) { setLoading(false); setLoadError(true); }
+        },
         updateEntrance,
         updateSurroundings: (delta, entering) => activity.update(delta, stadiumId === "home-ground" || entering),
         updateAmbience: (time, entering, celebrating) => {
@@ -352,7 +373,7 @@ export default function Penalty3D({
         camera.updateProjectionMatrix();
 
         // Update Renderer resolution
-        renderer.setSize(newWidth, newHeight);
+        sizeRenderer(renderer, newWidth, newHeight, tvMode);
       };
 
       const resizeObserver = new ResizeObserver(handleResize);
@@ -376,15 +397,14 @@ export default function Penalty3D({
       if (cancelled) return;
       try {
         cleanup = initialize();
-        setLoading(false);
       } catch (error) {
         console.error("Could not initialize the game", error);
         setLoading(false);
         setLoadError(true);
       }
     };
+    setLoading(true);
     if (needsPokemon) {
-      setLoading(true);
       void preloadCharizardAssets([...players.map(player => player.gkType), ...(gkType ? [gkType] : [])]).then(start).catch(error => {
         if (cancelled) return;
         console.error("Could not load Pokémon", error);
@@ -394,14 +414,22 @@ export default function Penalty3D({
     } else start();
     return () => { cancelled = true; cleanup?.(); };
 
-  }, [startAnimation, createEntrance, stadiumId, needsPokemon]);
+  }, [startAnimation, createEntrance, stadiumId, needsPokemon, tvMode, tvDiagnostics]);
 
   return (
     <div
       ref={containerRef}
       className="w-full h-full min-h-0 relative overflow-hidden shadow-2xl"
     >
-      {loading && <div role="status" className="absolute inset-0 z-40 grid place-items-center bg-slate-950 text-white">Loading Dracaufeu…</div>}
+      {loading && <div role="status" className="absolute inset-0 z-40 grid place-items-center bg-slate-950 text-white">Preparing stadium…</div>}
+      {tvDiagnostics && <div onClick={event => event.stopPropagation()} className="absolute bottom-3 left-3 z-30 max-w-[95%] rounded-lg bg-black/85 p-3 text-xs text-white">
+        <pre ref={statsRef} className="whitespace-pre-wrap">Waiting for first frame…</pre>
+        <label className="flex min-h-[36px] items-center gap-2"><input type="checkbox" onChange={event => { freezeScenery.current = event.target.checked; }} />Freeze camera and scenery</label>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="rounded border border-slate-500 px-3 py-2" onClick={() => profilerRef.current?.download()}>Save profile</button>
+          <button type="button" className="rounded border border-slate-500 px-3 py-2" onClick={() => { profilerRef.current?.markFlicker(); setFlickerMarks(count => count + 1); }}>Mark flicker ({flickerMarks})</button>
+        </div>
+      </div>}
       {loadError && <div role="alert" className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-slate-950 p-6 text-center text-white">
         <p>Could not load the goalkeeper. Please try again.</p>
         <button type="button" className="rounded-lg bg-green-600 px-5 py-3" onClick={event => { event.stopPropagation(); useGameStore.getState().resetGame(); }}>Back to home</button>

@@ -1,3 +1,4 @@
+import { isTVMode } from "../../utils/tvPreset";
 import * as THREE from "three";
 import { HOME_GROUND_BOULEVARD } from "./homeGroundLayout";
 
@@ -5,7 +6,7 @@ import { HOME_GROUND_BOULEVARD } from "./homeGroundLayout";
 export function createHomeGroundTraffic() {
   const group = new THREE.Group();
   group.name = "home-ground-boulevard-traffic";
-  const count = 10;
+  const count = isTVMode() ? 4 : 10;
   const box = new THREE.BoxGeometry(1, 1, 1);
   const paint = new THREE.MeshStandardMaterial({ roughness: 0.45 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x324851, roughness: 0.3 });

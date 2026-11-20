@@ -1,3 +1,4 @@
+import { isTVMode } from "../../utils/tvPreset";
 import * as THREE from "three";
 import { StadiumId } from "../../constants/stadiums";
 
@@ -30,7 +31,7 @@ export function createStadiumLandscape(stadiumId: StadiumId = "arena") {
     batch.push(dummy.matrix.clone());
     batches.set(mat, batch);
   };
-  const buildingCount = london ? 120 : milan ? 100 : 28;
+  const buildingCount = isTVMode() ? 16 : london ? 120 : milan ? 100 : 28;
   for (let i = 0; i < buildingCount; i++) {
     const side = i < 14 ? -1 : 1;
     let x = side * (80 + random(i + 1) * 20);
@@ -106,7 +107,7 @@ export function createStadiumLandscape(stadiumId: StadiumId = "arena") {
     group.add(mesh);
   }
 
-  const count = london ? 48 : milan ? 150 : 320;
+  const count = isTVMode() ? 24 : london ? 48 : milan ? 150 : 320;
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.28, 1, 6), material(0x715540), count);
   const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), material(0xffffff), count);
   const color = new THREE.Color();
@@ -151,7 +152,7 @@ export function createStadiumLandscape(stadiumId: StadiumId = "arena") {
     vertices.setXYZ(i, x * variation, vertices.getY(i), z * variation);
   }
   mountainGeometry.computeVertexNormals();
-  const mountainCount = milan ? 10 : 64;
+  const mountainCount = isTVMode() ? 8 : milan ? 10 : 64;
   const mountains = new THREE.InstancedMesh(mountainGeometry,
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), mountainCount);
   // Split snow and rock faces so distant peaks never render coplanar surfaces.

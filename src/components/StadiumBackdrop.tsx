@@ -7,10 +7,15 @@ import { createStadiumDrive } from "./stadium/createStadiumDrive";
 import { createOptimizedPitch, createOptimizedStadium, createPitchLines } from "../utils/models";
 import { disposeScene } from "../utils/penaltyPhysics";
 import { createStadiumAmbience } from "../utils/stadiumAmbience";
+import { useGameStore } from "../store/gameStore";
+import { isTVMode, sizeRenderer } from "../utils/tvPreset";
+import { optimizeStaticScene } from "../utils/optimizeStaticScene";
 import { createHomeGroundGoal } from "./stadium/createHomeGround";
 
 export default function StadiumBackdrop({ stadiumId, muted }: { stadiumId: StadiumId; muted: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const preset = useGameStore(state => state.renderPreset);
+  const tvMode = isTVMode(preset);
   const ambienceRef = useRef<ReturnType<typeof createStadiumAmbience>>();
   const [unavailable, setUnavailable] = useState(false);
 
@@ -22,28 +27,29 @@ export default function StadiumBackdrop({ stadiumId, muted }: { stadiumId: Stadi
     const stadium = getStadium(stadiumId);
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({ antialias: !tvMode, powerPreference: "high-performance" });
     } catch {
       setUnavailable(true);
       return;
     }
     setUnavailable(false);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.25;
     container.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(stadium.sky);
-    scene.fog = new THREE.Fog(stadium.sky, 230, 580);
+    scene.fog = new THREE.Fog(stadium.sky, tvMode ? 150 : 230, tvMode ? 350 : 580);
     scene.add(new THREE.HemisphereLight(0xe4f3ff, 0x718366, 2));
     const sun = new THREE.DirectionalLight(0xffe4bf, 2.5);
     sun.position.set(-70, 100, 40);
     scene.add(sun);
-    const camera = new THREE.PerspectiveCamera(56, 1, 0.5, 850);
+    const camera = new THREE.PerspectiveCamera(56, 1, tvMode ? 1 : 0.5, tvMode ? 380 : 850);
     const crowd = createOptimizedStadium(stadium.seatColor, stadium.awaySeatColor, stadium.seatColor, stadiumId);
     const activity = createStadiumActivity(stadium.seatColor, stadium.awaySeatColor, stadiumId);
+    const surroundings = createStadiumSurroundings(stadium.seatColor, stadium.awaySeatColor, stadiumId);
+    if (tvMode) optimizeStaticScene(surroundings);
     scene.add(createOptimizedPitch(stadiumId), createPitchLines(stadiumId), crowd.stadiumGroup,
-      createStadiumSurroundings(stadium.seatColor, stadium.awaySeatColor, stadiumId), activity.group);
+      surroundings, activity.group);
     if (stadiumId === "home-ground") scene.add(createHomeGroundGoal());
     const drive = createStadiumDrive(camera, stadiumId);
     const ambience = createStadiumAmbience(stadiumId !== "home-ground");
@@ -52,6 +58,9 @@ export default function StadiumBackdrop({ stadiumId, muted }: { stadiumId: Stadi
     let frame = 0;
     let elapsed = 4;
     let previous: number | undefined;
+    let frameTime: number | undefined;
+    let stopped = false;
+    let prepared = false;
     const resize = () => {
       const width = Math.max(container.clientWidth, 1);
       const height = Math.max(container.clientHeight, 1);
@@ -59,11 +68,16 @@ export default function StadiumBackdrop({ stadiumId, muted }: { stadiumId: Stadi
       // Frame Home ground more closely so its architecture stays readable.
       camera.fov = stadiumId === "home-ground" ? (width < height ? 65 : 48) : width < height ? 72 : 56;
       camera.updateProjectionMatrix();
-      renderer.setSize(width, height);
-      if (motion.matches) renderer.render(scene, camera);
+      sizeRenderer(renderer, width, height, tvMode);
+      if (prepared && motion.matches) renderer.render(scene, camera);
     };
     const render = (time: number) => {
-      const delta = previous === undefined ? 0 : Math.min((time - previous) / 1000, 0.05);
+      if (!motion.matches && !document.hidden) frame = requestAnimationFrame(render);
+      if (document.hidden) return;
+      const interval = tvMode ? 1000 / 30 : 0;
+      if (frameTime !== undefined && time - frameTime < interval - 0.5) return;
+      frameTime = frameTime === undefined || !interval ? time : frameTime + Math.max(1, Math.floor((time - frameTime + 0.5) / interval)) * interval;
+      const delta = previous === undefined ? 0 : (time - previous) / 1000;
       previous = time;
       if (!motion.matches) elapsed += delta;
       drive(elapsed);
@@ -71,21 +85,25 @@ export default function StadiumBackdrop({ stadiumId, muted }: { stadiumId: Stadi
       crowd.updateCrowd?.(motion.matches ? 0 : elapsed, false);
       ambience.update(0.3);
       renderer.render(scene, camera);
-      if (!motion.matches && !document.hidden) frame = requestAnimationFrame(render);
     };
     const resume = () => {
       cancelAnimationFrame(frame);
-      previous = undefined;
+      previous = frameTime = undefined;
       ambience.setSuspended(document.hidden);
-      if (!document.hidden) frame = requestAnimationFrame(render);
+      if (!document.hidden && prepared && !stopped) frame = requestAnimationFrame(render);
     };
     const observer = new ResizeObserver(resize);
     observer.observe(container);
     resize();
-    resume();
+    void renderer.compileAsync(scene, camera).then(() => {
+      if (stopped) return;
+      prepared = true;
+      resume();
+    }).catch(() => { if (!stopped) setUnavailable(true); });
     document.addEventListener("visibilitychange", resume);
     motion.addEventListener("change", resume);
     return () => {
+      stopped = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
       document.removeEventListener("visibilitychange", resume);
@@ -97,7 +115,7 @@ export default function StadiumBackdrop({ stadiumId, muted }: { stadiumId: Stadi
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [stadiumId]);
+  }, [stadiumId, tvMode]);
 
   return <div ref={containerRef} className="stadium-backdrop" aria-hidden="true">
     {unavailable && <div className="stadium-backdrop-fallback" />}

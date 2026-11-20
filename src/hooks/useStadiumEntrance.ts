@@ -31,7 +31,7 @@ export function useStadiumEntrance() {
     const update = (delta: number) => {
       if (finished) return false;
       elapsed += delta;
-      const progress = reducedMotion || options.shouldSkip() ? 1 : Math.min(elapsed / 9, 1);
+      const progress = reducedMotion || options.shouldSkip() ? 1 : Math.min(elapsed / 3.5, 1);
       options.onProgress?.(progress);
       // Quintic easing gives the camera zero velocity/acceleration at both ends.
       const eased = progress * progress * progress * (progress * (progress * 6 - 15) + 10);

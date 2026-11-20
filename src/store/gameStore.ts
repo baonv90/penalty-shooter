@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { savedRenderPreset, saveRenderPreset, type RenderPreset } from "../utils/tvPreset";
 import { StadiumId } from "../constants/stadiums";
 
 export type ShotResult = "goal" | "miss" | "post";
@@ -46,6 +47,10 @@ interface GameState {
   setPlayerName: (playerIndex: number, name: string) => void;
   setGKType: (playerIndex: number, type: GKType) => void;
   resetGame: () => void;
+  renderPreset: RenderPreset;
+  setRenderPreset: (preset: RenderPreset) => void;
+  tvDiagnostics: boolean;
+  setTVDiagnostics: (enabled: boolean) => void;
   graphicsMode: "2d" | "3d";
   setGraphicsMode: (mode: "2d" | "3d") => void;
   stadiumId: StadiumId;
@@ -179,6 +184,13 @@ export const useGameStore = create<GameState>((set) => ({
       winner: null,
       players: state.players.map((p) => ({ ...p, shots: [] })),
     })),
+  renderPreset: savedRenderPreset(),
+  setRenderPreset: (renderPreset) => {
+    saveRenderPreset(renderPreset);
+    set({ renderPreset });
+  },
+  tvDiagnostics: typeof location !== "undefined" && new URLSearchParams(location.search).get("profile") === "1",
+  setTVDiagnostics: (tvDiagnostics) => set({ tvDiagnostics }),
   graphicsMode: "3d",
   setGraphicsMode: (mode) => set({ graphicsMode: mode }),
   stadiumId: "arena",

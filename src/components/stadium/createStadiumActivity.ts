@@ -1,3 +1,4 @@
+import { isTVMode } from "../../utils/tvPreset";
 import * as THREE from "three";
 import { createRoadRoute } from "./stadiumRoads";
 import { StadiumId } from "../../constants/stadiums";
@@ -9,7 +10,7 @@ export function createStadiumActivity(homeColor: number, awayColor: number, stad
   if (stadiumId === "home-ground") return createHomeGroundTraffic();
   const group = new THREE.Group();
   group.name = "stadium-arrivals-and-traffic";
-  const railway = stadiumId === "stamford-bridge" ? createStadiumRailway() : null;
+  const railway = stadiumId === "stamford-bridge" && !isTVMode() ? createStadiumRailway() : null;
   if (railway) group.add(railway.group);
   const box = new THREE.BoxGeometry(1, 1, 1);
   const painted = new THREE.MeshStandardMaterial({ roughness: 0.8 });
@@ -23,13 +24,13 @@ export function createStadiumActivity(homeColor: number, awayColor: number, stad
     if (count > 0) group.add(mesh);
     return mesh;
   };
-  const fanCount = stadiumId === "stamford-bridge" ? 240 : stadiumId === "san-siro" ? 120 : 72;
+  const fanCount = isTVMode() ? 16 : stadiumId === "stamford-bridge" ? 240 : stadiumId === "san-siro" ? 120 : 72;
   const bodies = batch(box, painted, fanCount);
   bodies.name = "arriving-supporters";
   const heads = batch(new THREE.SphereGeometry(0.17, 8, 6), skin, fanCount);
   const legs = batch(box, dark, fanCount * 2);
   const arms = batch(box, painted, fanCount * 2);
-  const carCount = railway ? 0 : 16;
+  const carCount = isTVMode() ? 4 : railway ? 0 : 16;
   const cars = batch(box, painted, carCount);
   cars.name = "stadium-road-traffic";
   const cabins = batch(box, dark, carCount);

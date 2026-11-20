@@ -1,3 +1,4 @@
+import { isTVMode } from "./tvPreset";
 import * as THREE from "three";
 import { createJerseyNumberGeometry, jerseyNumberColor } from "./jersey";
 import { createCrowdDetails } from "../components/stadium/createCrowdDetails";
@@ -48,6 +49,7 @@ export function createOptimizedStadium(
     facing: number;
   }> = [];
 
+  const tv = isTVMode();
   const rows = getStadiumRows(stadiumId);
   // All north-stand floors share one draw call.
   const terraces = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
@@ -61,6 +63,7 @@ export function createOptimizedStadium(
     terraceTransform.updateMatrix();
     terraces.setMatrixAt(i, terraceTransform.matrix);
     const addFan = (x: number, z: number, facing: number) => {
+      if (tv && (i % 2 !== 0 || facing === Math.PI)) return;
       // Leave the seat lettering on the upper north bank visible, as in the reference.
       if (stadiumId === "stamford-bridge") {
         if (row.level === 1 && z <= -10 && Math.abs(x) < 14 && facing === 0) return;
@@ -73,7 +76,7 @@ export function createOptimizedStadium(
       });
     };
     const endSpan = stadiumId !== "arena" ? 21 + row.offset : 21;
-    for (let j = -endSpan; j <= endSpan; j += 1.05) {
+    for (let j = -endSpan; j <= endSpan; j += tv ? 2.1 : 1.05) {
       addFan(j, -row.offset, 0);
       if (stadiumId !== "arena") {
         addFan(j, 58 + row.offset, Math.PI);
@@ -81,7 +84,7 @@ export function createOptimizedStadium(
     }
     if (stadiumId !== "arena") {
       const sideSpan = 27 + row.offset;
-      for (let j = -sideSpan; j <= sideSpan; j += 1.05) {
+      for (let j = -sideSpan; j <= sideSpan; j += tv ? 2.1 : 1.05) {
         addFan(-23 - row.offset, 28 + j, Math.PI / 2);
         addFan(23 + row.offset, 28 + j, -Math.PI / 2);
       }

@@ -98,7 +98,8 @@ export default function GameBoard3D() {
   // XỬ LÝ HÀNH ĐỘNG NHẤN PHÍM / CLICK (2 NHỊP)
   // ---------------------------------------------------------
   const handleInput = () => {
-    if (introActive || gamePhase !== "playing" || shotResolved.current) return;
+    if (introActive) { finishIntro(); return; }
+    if (gamePhase !== "playing" || shotResolved.current) return;
 
     // NHỊP 1: BẤM LẦN 1 -> CHỐT HƯỚNG SÚT
     if (phase === "aiming") {
@@ -167,7 +168,7 @@ export default function GameBoard3D() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (gamePhase !== "playing" || (e.target instanceof HTMLElement && e.target.closest("button, input, select, textarea, [contenteditable]"))) return;
-      if (e.code === "Space") {
+      if (e.code === "Space" || e.code === "Enter") {
         e.preventDefault();
         if (!e.repeat) handleInput();
       }
@@ -200,7 +201,7 @@ export default function GameBoard3D() {
           gkType={currentGK?.gkType || "human"}
           gkTargetX={gkTargetX}
         />
-        {introActive && <div className="absolute inset-0 pointer-events-none" aria-label="Entering the stadium" aria-busy="true" />}
+        {introActive && <button type="button" onClick={event => { event.stopPropagation(); finishIntro(); }} className="absolute bottom-5 right-5 z-30 rounded-xl bg-slate-950/80 px-5 py-3 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-400">Skip entrance · OK / Enter</button>}
 
         {/* Thông báo kết quả sút */}
         {resultMsg && (

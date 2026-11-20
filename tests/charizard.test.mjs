@@ -25,7 +25,7 @@ const bundle = await build({
 const source = bundle.outputFiles[0].text.replace(/"(three(?:\/[^"\n]+)?)"/g, (_, name) => JSON.stringify(import.meta.resolve(name)));
 const { usePenaltyPhysics, chooseCharizardAction } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
-test('Dracaufeu chooses flying and fire attacks equally', () => {
+test('Dracaufeu chooses fire on 33% of rolls', () => {
   const original = Math.random;
   try {
     const counts = { fly: 0, fire: 0 };
@@ -33,11 +33,11 @@ test('Dracaufeu chooses flying and fire attacks equally', () => {
       Math.random = () => i / 1000;
       counts[chooseCharizardAction()]++;
     }
-    assert.deepEqual(counts, { fly: 500, fire: 500 });
+    assert.deepEqual(counts, { fly: 670, fire: 330 });
   } finally { Math.random = original; }
 });
 
-test('a fire attack burns once before the goal line, cannot score, and resets the ball for the next shot', () => {
+test('a fire attack burns once before the goal line, cannot score, and resets the ball for the next shot', async () => {
   const original = { random: Math.random, performance: globalThis.performance, document: globalThis.document,
     request: globalThis.requestAnimationFrame, cancel: globalThis.cancelAnimationFrame };
   let nextFrame;
@@ -58,7 +58,7 @@ test('a fire attack burns once before the goal line, cannot score, and resets th
     keeper.add(mouth);
     const ballGroup = new THREE.Group();
     const elements = {
-      scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), renderer: { render() {} },
+      scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), renderer: { render() {}, async compileAsync() {} },
       ballGroup, pGroup: new THREE.Group(), gkGroup: new THREE.Group(), goalFrame: new THREE.Group(),
       aimArrowGroup: new THREE.Group(), timingRingGroup: new THREE.Group(), net: new THREE.Group(), kicker: {},
       gkData: { group: keeper, speedMultiplier: 1.65, scale: 1, pokemon: { mouth, animate() {} } },
@@ -67,20 +67,21 @@ test('a fire attack burns once before the goal line, cannot score, and resets th
     };
     elements.gkGroup.add(keeper);
     const stop = usePenaltyPhysics(props).startAnimation(elements);
+    await Promise.resolve();
     rolls = 0;
     props.current.phase = 'shooting';
-    for (let i = 0; i < 140; i++) { now += 1000 / 60; nextFrame(); }
+    for (let i = 0; i < 140; i++) { now += 1000 / 60; nextFrame(now); }
     assert.deepEqual(results, ['burn']);
     assert.equal(rolls, 1, 'the action is rolled once for the entire shot');
     assert.equal(ballGroup.visible, false);
     assert.ok(globalThis.burnedPosition.z > -4.04, 'ball is consumed before crossing the goal line');
     props.current.phase = 'aiming';
-    now += 1000 / 60; nextFrame();
+    now += 1000 / 60; nextFrame(now);
     assert.equal(ballGroup.visible, true);
     assert.deepEqual(ballGroup.position.toArray(), [0, 0.15, 2]);
     Math.random = () => 0.9;
     props.current.phase = 'shooting';
-    for (let i = 0; i < 100; i++) { now += 1000 / 60; nextFrame(); }
+    for (let i = 0; i < 100; i++) { now += 1000 / 60; nextFrame(now); }
     assert.deepEqual(results, ['burn', 'goal'], 'a flying attempt still needs physical contact to save');
     stop();
   } finally {

@@ -1,3 +1,4 @@
+import { isTVMode } from "../../utils/tvPreset";
 import * as THREE from "three";
 import { createAutumnTrees } from "./createAutumnTrees";
 
@@ -90,6 +91,7 @@ export function createHomeGroundNeighborhood(miniature = false) {
   const treeLocations: number[][] = [];
   const kinds = ["meuliere-gable", "slate-mansard", "cross-gable", "brick-townhouse", "rendered-pavillon"];
   for (const side of [-1, 1]) for (let row = 0; row < 5; row++) {
+    if (isTVMode() && row % 2 !== 0) continue;
     const i = (side === -1 ? 0 : 5) + row;
     const kind = kinds[(row + (side === 1 ? 2 : 0)) % kinds.length];
     const plot = new THREE.Group(); plot.name = `neighborhood-maison-${i + 1}`;
@@ -116,7 +118,7 @@ export function createHomeGroundNeighborhood(miniature = false) {
       block(house, brick, x, y + 1.14, z, 2.2, 0.2, 0.32);
       for (const shutter of [-1, 1]) block(house, shutters[i % 3], x + shutter * 1.24, y, z + sign * 0.06, 0.52, 1.95, 0.16);
       block(house, ivory, x, y - 1.08, z + sign * 0.18, 2.15, 0.14, 0.5);
-      if (y > 3) {
+      if (y > 3 && !miniature) {
         block(house, iron, x, y - 0.38, z + sign * 0.48, 1.95, 0.06, 0.06);
         for (let bar = 0; bar < 7; bar++) block(house, iron, x - 0.9 + bar * 0.3, y - 0.69, z + sign * 0.48, 0.035, 0.62, 0.035);
       }

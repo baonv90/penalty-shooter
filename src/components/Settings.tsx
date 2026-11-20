@@ -8,6 +8,7 @@ import {
   GKType,
 } from "../store/gameStore";
 import { initAudio } from "../utils/audio";
+import { detectTV, type RenderPreset } from "../utils/tvPreset";
 import StadiumPicker from "./StadiumPicker";
 
 export default function Settings() {
@@ -22,7 +23,7 @@ export default function Settings() {
     setPlayerName,
     setGKType,
     graphicsMode,
-    setGraphicsMode,
+    setGraphicsMode, renderPreset, setRenderPreset, tvDiagnostics, setTVDiagnostics,
   } = useGameStore();
 
   const [diff, setDiff] = useState<Difficulty>(difficulty);
@@ -246,6 +247,19 @@ export default function Settings() {
           </button>
         </div>
       </div>
+
+      <fieldset className="mb-5">
+        <legend className="text-xs font-bold text-gray-400 mb-2 uppercase">Rendering</legend>
+        <select aria-label="Rendering preset" value={renderPreset} onChange={event => setRenderPreset(event.target.value as RenderPreset)} className="w-full min-h-[44px] rounded-xl bg-slate-900 border border-slate-600 px-3">
+          <option value="auto">Auto ({detectTV() ? "TV detected" : "standard"})</option>
+          <option value="tv">TV · 720p · 30 FPS</option>
+          <option value="standard">Standard</option>
+        </select>
+        <label className="flex items-center gap-2 mt-3 min-h-[44px] text-sm">
+          <input type="checkbox" checked={tvDiagnostics} onChange={event => setTVDiagnostics(event.target.checked)} />
+          Show performance diagnostics
+        </label>
+      </fieldset>
 
       <fieldset className="mb-5 min-w-0">
         <legend className="block text-xs font-bold text-gray-400 mb-3 uppercase tracking-wider">

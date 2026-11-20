@@ -1,3 +1,4 @@
+import { isTVMode } from "../../utils/tvPreset";
 import * as THREE from "three";
 import { createStadiumRoof } from "./createStadiumRoof";
 import { createStadiumRoads } from "./stadiumRoads";
@@ -12,7 +13,7 @@ import { createHomeGround } from "./createHomeGround";
 
 /** Static stadium exterior: shared geometry/materials and instanced scenery. */
 export function createStadiumSurroundings(homeColor: number, awayColor: number, stadiumId: StadiumId = "arena") {
-  if (stadiumId === "home-ground") return createHomeGround();
+  if (stadiumId === "home-ground") return createHomeGround(isTVMode());
   const stadium = getStadium(stadiumId);
   const layout = getStadiumLayout(stadiumId);
   const standRows = getStadiumRows(stadiumId);

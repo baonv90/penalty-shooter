@@ -13,8 +13,13 @@ import { chooseCharizardAction, type CharizardAction } from "../utils/charizardK
 import { createCharizardFire } from "../utils/charizardFire";
 import { createKeeperPushEffects } from "../utils/keeperPushEffects";
 import { playFireBreath } from "../utils/audio";
+import { createTVProfiler } from "../utils/tvProfiler";
 
 export interface PhysicsElements {
+  tvMode?: boolean;
+  diagnostics?: { output: HTMLElement; freezeScenery: () => boolean; onReady: (profiler: ReturnType<typeof createTVProfiler>) => void };
+  onReady?: () => void;
+  onError?: (error: unknown) => void;
   updateNet?: (intensity: number) => void;
   updateAmbience?: (time: number, entering: boolean, celebrating: boolean) => void;
   updateSurroundings?: (delta: number, active: boolean) => void;
@@ -49,7 +54,14 @@ export function usePenaltyPhysics(propsRef: React.MutableRefObject<Penalty3DProp
 
   const startAnimation = useCallback((elements: PhysicsElements) => {
     let animId: number;
-    const clock = new THREE.Clock();
+    let stopped = false;
+    let previousFrame: number | undefined;
+    let lastRendered: number | undefined;
+    let sceneTime = 0;
+    const profiler = elements.diagnostics ? createTVProfiler(elements.renderer, elements.diagnostics.output) : undefined;
+    if (profiler) elements.diagnostics?.onReady(profiler);
+    const resetFrameClock = () => { previousFrame = lastRendered = undefined; profiler?.resetClock(); };
+    document.addEventListener("visibilitychange", resetFrameClock);
     const state = stateRef.current;
 
     // Khởi tạo màu áo gốc
@@ -98,13 +110,22 @@ export function usePenaltyPhysics(propsRef: React.MutableRefObject<Penalty3DProp
     };
 
     const phaseIsGoal = () => propsRef.current.phase === "result" && goalScored;
-    const animate = () => {
+    const animate = (timestamp: number) => {
+      if (stopped) return;
       animId = requestAnimationFrame(animate);
-      const delta = Math.min(clock.getDelta(), 0.1);
-      if (document.hidden) return;
-      const time = clock.elapsedTime;
-      const entering = elements.updateEntrance?.(delta) ?? false;
-      elements.updateSurroundings?.(delta, entering);
+      if (document.hidden) { previousFrame = lastRendered = undefined; profiler?.resetClock(); return; }
+      const interval = elements.tvMode ? 1000 / 30 : 0;
+      if (previousFrame !== undefined && timestamp - previousFrame < interval - 0.5) return;
+      previousFrame = previousFrame === undefined || !interval ? timestamp : previousFrame + Math.max(1, Math.floor((timestamp - previousFrame + 0.5) / interval)) * interval;
+      profiler?.begin(timestamp);
+      const elapsed = lastRendered === undefined ? 0 : (timestamp - lastRendered) / 1000;
+      lastRendered = timestamp;
+      const delta = Math.min(elapsed, 0.1);
+      sceneTime += delta;
+      const time = sceneTime;
+      const frozen = elements.diagnostics?.freezeScenery() ?? false;
+      const entering = elements.updateEntrance?.(frozen ? 0 : elapsed) ?? false;
+      elements.updateSurroundings?.(frozen ? 0 : elapsed, entering);
       elements.updateAmbience?.(time, entering, phaseIsGoal());
 
       // Replace only the keeper; preserve the renderer, pitch, stadium and textures.
@@ -350,19 +371,35 @@ export function usePenaltyPhysics(propsRef: React.MutableRefObject<Penalty3DProp
       if (state.netBulgeTime > 0) state.netBulgeTime = Math.max(0, state.netBulgeTime - delta);
       elements.updateNet?.(state.netBulgeTime / 0.25);
 
-      // Background crowd updates at 30 Hz; gameplay still renders every frame.
-      if (time - lastCrowdUpdate >= 1 / 30) {
+      // Reduce background uploads further on TV while keeping gameplay at the render rate.
+      if (!frozen && time - lastCrowdUpdate >= (elements.tvMode ? 1 / 15 : 1 / 30)) {
         lastCrowdUpdate = time;
         elements.stadiumData.updateCrowd?.(time, phase === "result" && goalScored);
 
       }
 
+      profiler?.beforeRender();
       renderer.render(scene, camera);
+      profiler?.end(`${entering ? "entrance" : phase}${frozen ? " (scenery frozen)" : ""}`);
     };
 
-    animate();
+    // Include attack materials and every selected keeper before the first entrance frame.
+    const warmKeepers = [...new Set(propsRef.current.players.map(player => player.gkType))]
+      .filter(type => type !== propsRef.current.gkType).map(type => createGoalkeeper(type).group);
+    warmKeepers.forEach(group => elements.scene.add(group));
+    void elements.renderer.compileAsync(elements.scene, elements.camera).then(() => {
+      if (stopped) return;
+      warmKeepers.forEach(group => { group.removeFromParent(); disposeScene(group); });
+      elements.onReady?.();
+      animId = requestAnimationFrame(animate);
+    }).catch(error => { if (!stopped) elements.onError?.(error); });
 
-    return () => cancelAnimationFrame(animId);
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(animId);
+      document.removeEventListener("visibilitychange", resetFrameClock);
+      profiler?.dispose();
+    };
   }, [propsRef]);
 
   return { startAnimation };

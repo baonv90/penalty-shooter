@@ -13,7 +13,7 @@ export type Player = {
 export type Difficulty = "easy" | "medium" | "hard";
 export type BallType = "standard" | "classic" | "modern";
 export type ShootMethod = "button" | "voice";
-export type GKType = "human" | "pidgey" | "gyarados" | "charizard" | "pikachu" | "mewtwo" | "psyduck";
+export type GKType = "human" | "pidgey" | "gyarados" | "charizard" | "pikachu" | "mewtwo" | "psyduck" | "gengar";
 export const AVAILABLE_COLORS = [
   "bg-red-600",
   "bg-blue-600",

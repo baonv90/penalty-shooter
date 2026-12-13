@@ -96,7 +96,7 @@ export function usePenaltyPhysics(propsRef: React.MutableRefObject<Penalty3DProp
     let goalScored = false;
     let charizardAction: CharizardAction | null = null;
     let ballBurned = false;
-    const fire = propsRef.current.players.some(player => ["charizard", "pikachu", "mewtwo"].includes(player.gkType))
+    const fire = propsRef.current.players.some(player => ["charizard", "pikachu", "mewtwo", "gengar"].includes(player.gkType))
       ? createCharizardFire() : undefined;
     if (fire) elements.scene.add(fire.group, fire.light);
     const pushEffects = propsRef.current.players.some(player => player.gkType === "pidgey" || player.gkType === "gyarados")

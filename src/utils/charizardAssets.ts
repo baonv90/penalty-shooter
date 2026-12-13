@@ -4,7 +4,7 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 
-type AssetKind = "dragon" | "fire" | "pikachu" | "mewtwo" | "psyduck" | "pidgey" | "gyarados";
+type AssetKind = "dragon" | "fire" | "pikachu" | "mewtwo" | "psyduck" | "pidgey" | "gyarados" | "gengar";
 const templates = new Map<AssetKind, THREE.Group>();
 const pending = new Map<AssetKind, Promise<void>>();
 
@@ -12,7 +12,7 @@ export function preloadCharizardAssets(types: readonly string[] = ["charizard"])
   const kinds = new Set<AssetKind>();
   for (const type of types) {
     if (type === "charizard") kinds.add("dragon");
-    if (type === "pikachu" || type === "mewtwo" || type === "psyduck" || type === "pidgey" || type === "gyarados") kinds.add(type);
+    if (type === "pikachu" || type === "mewtwo" || type === "psyduck" || type === "pidgey" || type === "gyarados" || type === "gengar") kinds.add(type);
     if (type === "charizard" || type === "pikachu" || type === "mewtwo") kinds.add("fire");
   }
   return Promise.all([...kinds].map(kind => {

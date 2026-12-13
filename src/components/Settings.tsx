@@ -22,7 +22,6 @@ export default function Settings() {
     setPlayerColor,
     setPlayerName,
     setGKType,
-    graphicsMode,
     setGraphicsMode, renderPreset, setRenderPreset, tvDiagnostics, setTVDiagnostics,
   } = useGameStore();
 
@@ -38,7 +37,7 @@ export default function Settings() {
 
   const handleGkChange = (playerId: number, type: GKType) => {
     setGKType(playerId, type);
-    if (["charizard", "pikachu", "mewtwo", "psyduck", "pidgey", "gyarados"].includes(type)) setGraphicsMode("3d");
+    if (["charizard", "pikachu", "mewtwo", "psyduck", "pidgey", "gyarados", "gengar"].includes(type)) setGraphicsMode("3d");
   };
 
   return (
@@ -192,6 +191,12 @@ export default function Settings() {
                       label: "Psyduck",
                       trait: "Always standing",
                     },
+                    {
+                      type: "gengar",
+                      icon: "👻",
+                      label: "Gengar",
+                      trait: "Huge · Corners only",
+                    },
                   ] as const
                 ).map(({ type, icon, label, trait }) => (
                   <button
@@ -220,33 +225,6 @@ export default function Settings() {
         ))}
       </div>
 
-      <div className="mb-5">
-        <label className="block text-xs font-bold text-gray-400 mb-2 uppercase">
-          Graphics
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            onClick={() => setGraphicsMode("2d")}
-            className={`min-h-[44px] px-2 py-2 text-sm rounded-xl font-bold border-2 ${
-              graphicsMode === "2d"
-                ? "bg-green-600 border-green-400"
-                : "bg-slate-900 border-slate-600 text-slate-400"
-            }`}
-          >
-            2D
-          </button>
-          <button
-            onClick={() => setGraphicsMode("3d")}
-            className={`min-h-[44px] px-2 py-2 text-sm rounded-xl font-bold border-2 ${
-              graphicsMode === "3d"
-                ? "bg-green-600 border-green-400"
-                : "bg-slate-900 border-slate-600 text-slate-400"
-            }`}
-          >
-            3D
-          </button>
-        </div>
-      </div>
 
       <fieldset className="mb-5">
         <legend className="text-xs font-bold text-gray-400 mb-2 uppercase">Rendering</legend>

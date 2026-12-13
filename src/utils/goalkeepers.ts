@@ -3,7 +3,7 @@ import { createFaceTexture } from "./textures";
 import { createHumanoid } from "./models";
 import type { GKType } from "../store/gameStore";
 import { createCharizardKeeper, type CharizardAction } from "./charizardKeeper";
-import { createMewtwoKeeper, createPsyduckKeeper, createPidgeyKeeper, createGyaradosKeeper } from "./pokemonKeepers";
+import { createMewtwoKeeper, createPsyduckKeeper, createPidgeyKeeper, createGyaradosKeeper, createGengarKeeper } from "./pokemonKeepers";
 import { createPikachuKeeper } from "./pikachuKeeper";
 
 export interface GKData {
@@ -30,6 +30,7 @@ export function createGoalkeeper(type: GKType = "human"): GKData {
   if (type === "psyduck") return createPsyduckKeeper();
   if (type === "pidgey") return createPidgeyKeeper();
   if (type === "gyarados") return createGyaradosKeeper();
+  if (type === "gengar") return createGengarKeeper();
   return createHumanGK();
 }
 

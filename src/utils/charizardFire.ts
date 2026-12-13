@@ -113,8 +113,8 @@ export function createCharizardFire() {
     return ring;
   });
   const smoke = makeParticles(32, false);
-  const ash = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0),
-    new THREE.MeshStandardMaterial({ color: 0x77716a, roughness: 1 }), 36);
+  const ashMaterial = new THREE.MeshStandardMaterial({ color: 0x77716a, roughness: 1 });
+  const ash = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), ashMaterial, 36);
   ash.name = "falling-ball-ash";
   ash.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   ash.frustumCulled = false;
@@ -225,6 +225,7 @@ export function createCharizardFire() {
         boltPositions.needsUpdate = true;
       }
       sparks.points.material.uniforms.color.value.setHex(psychic ? 0xc875ff : electric ? 0xffee55 : 0xff9b20);
+      smoke.points.material.uniforms.color.value.setHex(psychic ? 0x7a28cc : 0x777a7d);
       emberShell.material.color.setHex(psychic ? 0xd099ff : electric ? 0xfff5a0 : 0xff8a12);
       light.color.setHex(psychic ? 0xa244ff : electric ? 0xffdf45 : 0xff6a12);
       light.position.copy(burning ? impact : origin);
@@ -246,6 +247,7 @@ export function createCharizardFire() {
         smoke.sizes.setX(i, 0.2 + a * 0.5);
         smoke.alphas.setX(i, burning ? Math.min(1, a * 8) * Math.max(0, 1 - a / 2.6) * 0.32 : 0);
       }
+      ashMaterial.color.setHex(psychic ? 0x4a1a7a : 0x77716a);
       ash.visible = burning;
       if (burning) {
         debris.forEach((velocity, i) => {

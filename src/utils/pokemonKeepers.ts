@@ -131,6 +131,30 @@ export function createPidgeyKeeper(): GKData {
   };
 }
 
+export function createGengarKeeper(): GKData {
+  const group = new THREE.Group();
+  group.name = "gengar-keeper";
+  const model = cloneCharizardAsset("gengar");
+  standPokemon(model, 3.6, "Head", "Hips", "Jaw", "Tail");
+  group.add(model);
+  const jaw = model.getObjectByName("Jaw")!;
+  const mouth = new THREE.Object3D();
+  jaw.add(mouth);
+  return {
+    group, scale: 1, speedMultiplier: 0.5, diveHeight: 0.4,
+    pokemon: { mouth, attack: "psychic", destroyChance: 0.15,
+      animate(time, elapsed, _duration, targetY, targetX, action) {
+        const flying = action === "fly" && elapsed >= 0;
+        const push = flying ? THREE.MathUtils.smoothstep(elapsed / 0.9, 0, 1) : 0;
+        const settle = 1 - THREE.MathUtils.smoothstep((elapsed - 0.65) / 0.7, 0, 1);
+        group.position.y = 0.08 + Math.sin(time * 1.4) * 0.05
+          + (flying ? push * Math.max(0.1, targetY - 1.2) * settle : 0);
+        group.rotation.z = flying ? -Math.sign(targetX) * push * 0.2 * settle : 0;
+      },
+    },
+  };
+}
+
 export function createGyaradosKeeper(): GKData {
   const group = new THREE.Group();
   group.name = "gyarados-keeper";

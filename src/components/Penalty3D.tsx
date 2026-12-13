@@ -68,7 +68,7 @@ export default function Penalty3D({
   const profilerRef = useRef<ReturnType<typeof createTVProfiler>>();
   const freezeScenery = useRef(false);
   const [flickerMarks, setFlickerMarks] = useState(0);
-  const needsPokemon = players.some(player => ["charizard", "pikachu", "mewtwo", "psyduck", "pidgey", "gyarados"].includes(player.gkType)) || ["charizard", "pikachu", "mewtwo", "psyduck", "pidgey", "gyarados"].includes(gkType);
+  const needsPokemon = players.some(player => ["charizard", "pikachu", "mewtwo", "psyduck", "pidgey", "gyarados", "gengar"].includes(player.gkType)) || ["charizard", "pikachu", "mewtwo", "psyduck", "pidgey", "gyarados", "gengar"].includes(gkType);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
 

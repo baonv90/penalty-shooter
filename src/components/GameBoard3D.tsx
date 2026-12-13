@@ -146,7 +146,7 @@ export default function GameBoard3D() {
           post: "Post!",
           crossbar: "Crossbar!",
           miss: "Miss!",
-          burn: currentGK?.gkType === "mewtwo" ? "Destroyed!" : currentGK?.gkType === "pikachu" ? "Zapped!" : "Burned!",
+          burn: currentGK?.gkType === "mewtwo" ? "Destroyed!" : currentGK?.gkType === "pikachu" ? "Zapped!" : currentGK?.gkType === "gengar" ? "Cursed!" : "Burned!",
         }[outcome],
       );
       resultTimer.current = setTimeout(() => {

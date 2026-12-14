@@ -241,9 +241,9 @@ export function createGengarKeeper(): GKData {
   jaw.add(mouth);
   return {
     group,
-    scale: 1,
+    scale: 1.1,
     speedMultiplier: 0.5,
-    diveHeight: 0.4,
+    diveHeight: 0.5,
     pokemon: {
       mouth,
       attack: "psychic",

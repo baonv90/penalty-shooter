@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { getHexColor } from "../utils/textures";
 import {
-  getHexColor,
-  createFaceTexture,
-} from "../utils/textures";
-import {
-  createHumanoid,
   createOptimizedPitch,
   createOptimizedStadium,
   createPitchLines,
 } from "../utils/models";
 import { createGoalkeeper } from "../utils/goalkeepers"; // <-- Import mới
+import { createKickerPlayer } from "../utils/humanPlayer";
+import { createKickerCharacter } from "../utils/playerAnimation";
 import { createGoalNet } from "./stadium/createGoalNet";
 import { createStadiumAmbience } from "../utils/stadiumAmbience";
 import { useStadiumEntrance } from "../hooks/useStadiumEntrance";
@@ -255,29 +253,18 @@ export default function Penalty3D({
       scene.add(ballGroup);
 
       // 6. CẦU THỦ VÀ THỦ MÔN
-      const skinMat = new THREE.MeshStandardMaterial({
-        color: 0xffdbac,
-        roughness: 0.6,
-      });
       const currentJerseyHex = getHexColor(propsRef.current.jerseyColor);
-      const pShirtMat = new THREE.MeshStandardMaterial({
-        color: currentJerseyHex,
-      });
-      const kicker = createHumanoid(
-        skinMat,
-        pShirtMat,
-        new THREE.MeshStandardMaterial({ color: 0xffffff }),
-        0x3b2f2f,
-        createFaceTexture(),
-        true,
-        "95"
+      const shooterPlayer = createKickerPlayer(
+        currentJerseyHex,
+        propsRef.current.players[0]?.name ?? "PLAYER",
+        10,
       );
+      const kicker = createKickerCharacter(shooterPlayer);
+      kicker.setJersey(currentJerseyHex);
 
-      const pNumberMat = kicker.numberMaterial;
       const pGroup = new THREE.Group();
-      pGroup.position.set(1.5, 0, 4.5);
-      kicker.group.rotation.y = -0.3;
-      pGroup.add(kicker.group);
+      pGroup.position.set(0.8, 0, 4.6);
+      pGroup.add(kicker.object);
       scene.add(pGroup);
 
       // --- 6. KHỞI TẠO THỦ MÔN MỚI ---
@@ -290,7 +277,7 @@ export default function Penalty3D({
       // Áp dụng scale đặc trưng của GK (Gấu to, Chồn nhỏ)
       gkData.group.scale.set(gkData.scale, gkData.scale, gkData.scale);
 
-      // Giơ tay nếu là Human
+      // Giơ tay nếu là Human (procedural rigs; new player handles its own ready pose)
       if (gkData.armL && gkData.armR) {
         gkData.armL.rotation.z = -0.7;
         gkData.armR.rotation.z = 0.7;
@@ -363,8 +350,6 @@ export default function Penalty3D({
         gkData,
         gkGroup,
         goalFrame,
-        pShirtMat,
-        pNumberMat,
         ringMat,
         innerCircleMat,
         stadiumData,

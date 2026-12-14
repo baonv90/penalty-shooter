@@ -68,7 +68,7 @@ export default function CareerBoard3D() {
 
   useEffect(() => {
     setShowFlavour(true);
-    const t = setTimeout(() => setShowFlavour(false), 7000);
+    const t = setTimeout(() => setShowFlavour(false), 10000);
     return () => clearTimeout(t);
   }, [rank]);
   const [ballTarget, setBallTarget] = useState<[number, number, number]>([

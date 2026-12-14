@@ -11,9 +11,8 @@ import {
   disposeScene,
 } from "../utils/penaltyPhysics";
 import * as THREE from "three";
-import { jerseyNumberColor } from "../utils/jersey";
 import { getHexColor } from "../utils/textures";
-import { animateKicker, KICK_CONTACT_TIME } from "../utils/playerAnimation";
+import { animateKicker, KICK_CONTACT_TIME, type KickerCharacter } from "../utils/playerAnimation";
 import {
   GOAL,
   KEEPER_DIVE_REACH,
@@ -62,10 +61,8 @@ export interface PhysicsElements {
   aimArrowGroup: THREE.Group;
   timingRingGroup: THREE.Group;
   net: THREE.Group;
-  kicker: ReturnType<typeof import("../utils/models").createHumanoid>;
+  kicker: KickerCharacter;
   gkData: GKData;
-  pShirtMat: THREE.MeshStandardMaterial;
-  pNumberMat: THREE.MeshBasicMaterial;
   ringMat: THREE.MeshBasicMaterial;
   innerCircleMat: THREE.MeshBasicMaterial;
   stadiumData: StadiumData;
@@ -225,8 +222,6 @@ export function usePenaltyPhysics(
           timingRingGroup,
           kicker,
           gkData,
-          pShirtMat,
-          pNumberMat,
           ringMat,
           innerCircleMat,
         } = elements;
@@ -242,8 +237,7 @@ export function usePenaltyPhysics(
         const targetHex = getHexColor(jerseyColor);
         if (state.currentJerseyHex !== targetHex) {
           state.currentJerseyHex = targetHex;
-          pShirtMat.color.setHex(targetHex);
-          pNumberMat.color.setHex(jerseyNumberColor(targetHex));
+          kicker.setJersey(targetHex);
         }
 
         // NHỊP 1: Định hướng
@@ -285,7 +279,7 @@ export function usePenaltyPhysics(
                   : "fly";
           }
           shotElapsed += delta;
-          animateKicker(kicker, pGroup, shotElapsed, ballTarget[0]);
+          animateKicker(kicker, pGroup, shotElapsed, ballTarget[0], delta, phaseIsGoal());
           if (!state.ballStartKick && shotElapsed >= KICK_CONTACT_TIME) {
             state.ballStartKick = true;
             launchShot(
@@ -315,7 +309,7 @@ export function usePenaltyPhysics(
           ballGroup.position.set(0, BALL_RADIUS, 2);
           ballGroup.rotation.set(0, 0, 0);
           state.reboundVel.set(0, 0, 0);
-          animateKicker(kicker, pGroup, -1, 0);
+          animateKicker(kicker, pGroup, -1, 0, delta);
           gkGroup.position.set(0, 0, -3.9);
         }
 
@@ -354,6 +348,15 @@ export function usePenaltyPhysics(
             charizardAction === "fly" ? diveX : ballTarget[0],
             charizardAction,
           );
+        } else if (gkData.custom) {
+          gkData.custom.update(delta);
+          gkGroup.position.x = 0; // lateral motion is baked into the dive keyframes
+          if (shooting && diveElapsed >= 0) {
+            const side = Math.abs(diveX) < 0.35 ? "center" : diveX > 0 ? "left" : "right";
+            gkData.custom.setDive(side);
+          } else if (!shooting) {
+            gkData.custom.setDive(null);
+          }
         } else if (shooting && diveElapsed >= 0) {
           divePose.elapsed = diveElapsed;
           divePose.duration = 0.4 / Math.sqrt(gkData.speedMultiplier);

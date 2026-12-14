@@ -1,10 +1,9 @@
 import * as THREE from "three";
-import { createFaceTexture } from "./textures";
-import { createHumanoid } from "./models";
 import type { GKType } from "../store/gameStore";
 import { createCharizardKeeper, type CharizardAction } from "./charizardKeeper";
 import { createMewtwoKeeper, createPsyduckKeeper, createPidgeyKeeper, createGyaradosKeeper, createGengarKeeper } from "./pokemonKeepers";
 import { createPikachuKeeper } from "./pikachuKeeper";
+import { createKeeperPlayer, type HumanPlayer } from "./humanPlayer";
 
 export interface GKData {
   group: THREE.Group;
@@ -17,6 +16,12 @@ export interface GKData {
     stationary?: boolean;
     mouth: THREE.Object3D;
     animate: (time: number, elapsed: number, duration: number, targetY: number, targetX: number, action: CharizardAction | null) => void;
+  };
+  /** Procedural humanoid keeper driven by its own animation state machine. */
+  custom?: {
+    player: HumanPlayer;
+    update: (dt: number) => void;
+    setDive: (side: "left" | "right" | "center" | null) => void;
   };
   armL?: THREE.Object3D;
   armR?: THREE.Object3D;
@@ -34,9 +39,13 @@ export function createGoalkeeper(type: GKType = "human"): GKData {
   return createHumanGK();
 }
 
-/** Absolute idle poses and damped dive poses avoid drift and abrupt limb snaps. */
+/** Legacy dive/idle animation kept for keepers that still expose armL/armR/pose (none at present). */
 export function animateGoalkeeper(data: GKData, time: number, delta: number, diving: boolean, x: number,
   dive?: { elapsed: number; duration: number; targetY: number; targetX: number }) {
+  if (data.custom) {
+    data.custom.update(delta);
+    return;
+  }
   if (dive) {
     const progress = THREE.MathUtils.clamp(dive.elapsed / Math.max(dive.duration, 0.65), 0, 1);
     const push = THREE.MathUtils.smoothstep(dive.elapsed / dive.duration / 0.7, 0, 1);
@@ -84,32 +93,27 @@ export function animateGoalkeeper(data: GKData, time: number, delta: number, div
 }
 
 function createHumanGK(): GKData {
-  const skinMat = new THREE.MeshStandardMaterial({
-    color: 0xffdbac,
-    roughness: 0.6,
-  });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: 0x10b981 });
-  const shortsMat = new THREE.MeshStandardMaterial({ color: 0x000000 });
-
-  // Gọi hàm tạo người hiện tại
-  const human = createHumanoid(
-    skinMat,
-    shirtMat,
-    shortsMat,
-    0x000000,
-    createFaceTexture(),
-    false,
-    "1"
-  );
-
-  human.headGroup.scale.setScalar(0.82);
-
+  const player = createKeeperPlayer();
+  // Face the shooter (model faces +Z by default, shooter is at +Z).
+  // Nothing to rotate — just wrap the object in a group so the physics loop can position it.
+  const group = new THREE.Group();
+  group.add(player.object as unknown as THREE.Object3D);
+  player.play("keeperReady");
+  let current: string | null = "keeperReady";
+  const setDive = (side: "left" | "right" | "center" | null) => {
+    const name = side === null ? "keeperReady" : side === "left" ? "diveLeft" : side === "right" ? "diveRight" : "diveCenter";
+    if (current === name) return;
+    current = name;
+    player.play(name);
+  };
   return {
-    group: human.group,
+    group,
     scale: 1,
     speedMultiplier: 1,
-    armL: human.armL,
-    armR: human.armR,
-    pose: { head: human.headGroup, legL: human.legL, legR: human.legR },
+    custom: {
+      player,
+      update: (dt: number) => player.update(dt),
+      setDive,
+    },
   };
 }

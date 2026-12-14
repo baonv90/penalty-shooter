@@ -134,6 +134,9 @@ export function usePenaltyPhysics(propsRef: React.MutableRefObject<Penalty3DProp
         elements.gkGroup.remove(elements.gkData.group);
         disposeScene(elements.gkData.group);
         elements.gkData = createGoalkeeper(keeperType);
+        if (propsRef.current.destroyChanceOverride !== undefined && elements.gkData.pokemon) {
+          elements.gkData.pokemon.destroyChance = propsRef.current.destroyChanceOverride;
+        }
         elements.gkData.group.scale.setScalar(elements.gkData.scale);
         elements.gkGroup.position.set(0, 0, -3.9);
         elements.gkGroup.add(elements.gkData.group);

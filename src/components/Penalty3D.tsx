@@ -41,6 +41,7 @@ export interface Penalty3DProps {
   players: Player[];
   gkTargetX?: number;
   gkType?: GKType;
+  destroyChanceOverride?: number;
 }
 
 export default function Penalty3D({
@@ -278,6 +279,10 @@ export default function Penalty3D({
 
       // --- 6. KHỞI TẠO THỦ MÔN MỚI ---
       const gkData = createGoalkeeper(propsRef.current.gkType);
+      // Career-mode override for special-attack chance (scales with rank)
+      if (propsRef.current.destroyChanceOverride !== undefined && gkData.pokemon) {
+        gkData.pokemon.destroyChance = propsRef.current.destroyChanceOverride;
+      }
 
       // Áp dụng scale đặc trưng của GK (Gấu to, Chồn nhỏ)
       gkData.group.scale.set(gkData.scale, gkData.scale, gkData.scale);

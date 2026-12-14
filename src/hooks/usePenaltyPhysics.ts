@@ -12,7 +12,11 @@ import {
 } from "../utils/penaltyPhysics";
 import * as THREE from "three";
 import { getHexColor } from "../utils/textures";
-import { animateKicker, KICK_CONTACT_TIME, type KickerCharacter } from "../utils/playerAnimation";
+import {
+  animateKicker,
+  KICK_CONTACT_TIME,
+  type KickerCharacter,
+} from "../utils/playerAnimation";
 import {
   GOAL,
   KEEPER_DIVE_REACH,
@@ -63,6 +67,7 @@ export interface PhysicsElements {
   net: THREE.Group;
   kicker: KickerCharacter;
   gkData: GKData;
+  fan?: import("../utils/humanPlayer").HumanPlayer;
   ringMat: THREE.MeshBasicMaterial;
   innerCircleMat: THREE.MeshBasicMaterial;
   stadiumData: StadiumData;
@@ -99,6 +104,8 @@ export function usePenaltyPhysics(
 
       // Khởi tạo màu áo gốc
       state.currentJerseyHex = getHexColor(propsRef.current.jerseyColor);
+
+      let fanState: "idle" | "celebrate" = "idle";
 
       // --- KHAI BÁO CÁC BIẾN VA CHẠM VẬT LÝ ---
       let collidesWithKeeper = createKeeperCollision(elements.gkGroup);
@@ -279,7 +286,7 @@ export function usePenaltyPhysics(
                   : "fly";
           }
           shotElapsed += delta;
-          animateKicker(kicker, pGroup, shotElapsed, ballTarget[0], delta, phaseIsGoal());
+          animateKicker(kicker, pGroup, shotElapsed, ballTarget[0], delta);
           if (!state.ballStartKick && shotElapsed >= KICK_CONTACT_TIME) {
             state.ballStartKick = true;
             launchShot(
@@ -352,7 +359,8 @@ export function usePenaltyPhysics(
           gkData.custom.update(delta);
           gkGroup.position.x = 0; // lateral motion is baked into the dive keyframes
           if (shooting && diveElapsed >= 0) {
-            const side = Math.abs(diveX) < 0.35 ? "center" : diveX > 0 ? "left" : "right";
+            const side =
+              Math.abs(diveX) < 0.35 ? "center" : diveX > 0 ? "left" : "right";
             gkData.custom.setDive(side);
           } else if (!shooting) {
             gkData.custom.setDive(null);
@@ -583,6 +591,16 @@ export function usePenaltyPhysics(
           attack === "electric" || attack === "psychic",
           attack === "psychic",
         );
+
+        if (elements.fan) {
+          elements.fan.update(delta);
+          const cheer = phaseIsGoal() && (propsRef.current.turn ?? 0) === 0;
+          const want: "idle" | "celebrate" = cheer ? "celebrate" : "idle";
+          if (fanState !== want) {
+            fanState = want;
+            elements.fan.play(want);
+          }
+        }
 
         if (state.netBulgeTime > 0)
           state.netBulgeTime = Math.max(0, state.netBulgeTime - delta);

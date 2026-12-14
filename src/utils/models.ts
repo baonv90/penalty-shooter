@@ -123,7 +123,7 @@ export function createOptimizedStadium(
   const bodyMat = new THREE.MeshStandardMaterial();
   const bodiesInstanced = new THREE.InstancedMesh(bodyGeo, bodyMat, totalFans);
 
-  const headGeo = new THREE.SphereGeometry(0.18, 6, 4);
+  const headGeo = new THREE.SphereGeometry(0.18, tv ? 4 : 6, tv ? 3 : 4);
   const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
   const headsInstanced = new THREE.InstancedMesh(headGeo, headMat, totalFans);
 

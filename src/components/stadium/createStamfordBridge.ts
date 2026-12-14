@@ -105,11 +105,13 @@ export function createStamfordBridgeBowl() {
   }
 
   // Smooth sloping seating decks have no exposed staircase profile at the ends.
-  const positions: number[] = [];
-  const colors: number[] = [];
   const color = new THREE.Color();
   const { levels, rowsPerLevel, rowDepth, rowRise, floorRise } = layout();
+  const seatingMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
+  seatingMaterial.name = "continuous-seating-decks";
   for (let level = 0; level < levels; level++) {
+    const positions: number[] = [];
+    const colors: number[] = [];
     for (let row = 0; row < rowsPerLevel; row++) {
       const near = row * rowDepth - rowDepth / 2;
       const far = near + rowDepth;
@@ -130,6 +132,13 @@ export function createStamfordBridgeBowl() {
         }
       }
     }
+    const seatingGeometry = new THREE.BufferGeometry();
+    seatingGeometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    seatingGeometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    seatingGeometry.computeVertexNormals();
+    const seating = new THREE.Mesh(seatingGeometry, seatingMaterial);
+    seating.name = `seating-deck-level-${level}`;
+    group.add(seating);
     // The level divider is a continuous balcony, supported by the outer building.
     if (level > 0) {
       for (const side of [-1, 1]) {
@@ -138,13 +147,6 @@ export function createStamfordBridgeBowl() {
       }
     }
   }
-  const seatingGeometry = new THREE.BufferGeometry();
-  seatingGeometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  seatingGeometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  seatingGeometry.computeVertexNormals();
-  const seating = new THREE.Mesh(seatingGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
-  seating.name = "continuous-seating-decks";
-  group.add(seating);
 
   // White seat lettering, built as geometry so previews need no canvas font texture.
   const letters: Record<string, string[]> = {

@@ -67,9 +67,9 @@ function headGeometry(r, seg = 40) {
     const below = Math.max(0, -y / r);
     x *= 1 - 0.2 * below * below;
     z *= 1 - 0.06 * below;
-    if (z < 0) z *= 0.94;
+    if (z < 0) z *= 0.9;
     if (y < 0) y *= 0.97;
-    y *= 1.08; // slightly taller than wide
+    y *= 1.14; // oval, clearly taller than wide
     p.setXYZ(i, x, y, z);
   }
   return g;
@@ -364,7 +364,8 @@ export function createPlayer(initial = {}) {
     const head = joint('head', neck, [0, 0.07, 0]);
     const H = new THREE.Group();
     H.position.set(0, 0.11, 0.01);
-    H.scale.setScalar(HEAD_SCALE);
+    // Narrower on X and slightly flatter on Z — gives a more oval, realistic head than a round one.
+    H.scale.set(HEAD_SCALE * 0.86, HEAD_SCALE * 1.04, HEAD_SCALE * 0.94);
     head.add(H);
     const hp = (g, m, o = {}) => part(H, g, m, { lineMat: outlineHead, ...o });
 

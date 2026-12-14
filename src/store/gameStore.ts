@@ -193,6 +193,6 @@ export const useGameStore = create<GameState>((set) => ({
   setTVDiagnostics: (tvDiagnostics) => set({ tvDiagnostics }),
   graphicsMode: "3d",
   setGraphicsMode: (mode) => set({ graphicsMode: mode }),
-  stadiumId: "arena",
+  stadiumId: "home-ground",
   setStadium: (stadiumId) => set({ stadiumId }),
 }));

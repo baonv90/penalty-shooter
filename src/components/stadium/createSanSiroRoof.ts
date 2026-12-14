@@ -19,7 +19,7 @@ function createRoofPanel() {
 function createSpiralRamp(radius: number, height: number) {
   const positions: number[] = [];
   const indices: number[] = [];
-  const segments = 480;
+  const segments = 240;
   const turns = height / 1.4;
   for (let i = 0; i <= segments; i++) {
     const angle = i / segments * Math.PI * 2 * turns;

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { getStadiumRows } from "./stadiumLayout";
 import { createSanSiroRing, createSanSiroBatch } from "./sanSiroGeometry";
 
@@ -16,11 +17,14 @@ export function createSanSiroBowl() {
   shell.position.set(0, 0, 18);
   shell.scale.y = 24;
   group.add(shell);
+  const ringBatches = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const ring = (material: THREE.Material, outerX: number, outerZ: number, radius: number, depth: number, y: number, height: number) => {
-    const mesh = new THREE.Mesh(createSanSiroRing(outerX, outerZ, radius, depth), material);
-    mesh.position.set(0, y, 18);
-    mesh.scale.y = height;
-    group.add(mesh);
+    const geometry = createSanSiroRing(outerX, outerZ, radius, depth);
+    geometry.scale(1, height, 1);
+    geometry.translate(0, y, 18);
+    const list = ringBatches.get(material) ?? [];
+    list.push(geometry);
+    ringBatches.set(material, list);
   };
   for (const row of getStadiumRows("san-siro")) {
     const outerX = 23 + row.offset + row.depth / 2;
@@ -49,6 +53,15 @@ export function createSanSiroBowl() {
       for (let z = -20; z <= 56; z += 7) block(concrete, side * 42.1, base + 4, z, 0.3, 8, 0.3);
       for (let x = -28; x <= 28; x += 7) block(concrete, x, base + 4, 18 + side * 48.1, 0.3, 8, 0.3);
     }
+  }
+  for (const [material, geometries] of ringBatches) {
+    const merged = mergeGeometries(geometries, false);
+    if (merged) {
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.name = `${material.name || "ring"}-merged`;
+      group.add(mesh);
+    }
+    geometries.forEach(g => g.dispose());
   }
   return finish();
 }

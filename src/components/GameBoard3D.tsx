@@ -198,6 +198,7 @@ export default function GameBoard3D() {
           ballTarget={ballTarget}
           jerseyColor={currentPlayer?.jerseyColor || "bg-red-600"}
           players={players}
+          turn={turn}
           gkType={currentGK?.gkType || "human"}
           gkTargetX={gkTargetX}
         />

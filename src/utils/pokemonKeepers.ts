@@ -38,8 +38,8 @@ export function createMewtwoKeeper(): GKData {
   return {
     group,
     scale: 1,
-    speedMultiplier: 1.8,
-    diveHeight: 1.2,
+    speedMultiplier: 2,
+    diveHeight: 1.25,
     pokemon: {
       mouth: palm,
       attack: "psychic",
@@ -189,8 +189,8 @@ export function createPidgeyKeeper(): GKData {
   return {
     group,
     scale: 1,
-    speedMultiplier: 1.5,
-    diveHeight: 1,
+    speedMultiplier: 1.8,
+    diveHeight: 1.15,
     pokemon: {
       mouth: windOrigin,
       attack: "wind",

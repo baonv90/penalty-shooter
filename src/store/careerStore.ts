@@ -24,6 +24,7 @@ interface CareerState {
   rank: number;
   lives: number;
   score: number;
+  roundScore: number; // escrow — only committed to score if round passes
   roundShots: ShotResult[];
   roundPhase: RoundPhase;
   roundKey: number;
@@ -58,6 +59,7 @@ export const useCareerStore = create<CareerState>((set, get) => ({
   rank: 1,
   lives: CAREER_INITIAL_LIVES,
   score: 0,
+  roundScore: 0,
   roundShots: [],
   roundPhase: "playing",
   roundKey: 0,
@@ -70,6 +72,7 @@ export const useCareerStore = create<CareerState>((set, get) => ({
       rank: 1,
       lives: CAREER_INITIAL_LIVES,
       score: 0,
+      roundScore: 0,
       roundShots: [],
       roundPhase: "playing",
       roundKey: 0,
@@ -79,22 +82,25 @@ export const useCareerStore = create<CareerState>((set, get) => ({
     set((state) => {
       const cfg = getRankConfig(state.rank);
       const newShots = [...state.roundShots, result];
-      let newScore = state.score;
+      const newRoundScore = state.roundScore + (result === "goal" ? calcGoalScore(state.rank, quality) : 0);
 
-      if (result === "goal") {
-        newScore += calcGoalScore(state.rank, quality);
-      }
-
-      if (newShots.length < cfg.shotsPerRound) {
-        return { roundShots: newShots, score: newScore };
-      }
-
-      // Round complete
       const goals = newShots.filter((s) => s === "goal").length;
+      const shotsLeft = cfg.shotsPerRound - newShots.length;
+      const unreachable = goals + shotsLeft < cfg.requiredGoals;
+      const roundComplete = newShots.length >= cfg.shotsPerRound;
+
+      // Still playable — not yet complete and target still reachable
+      if (!roundComplete && !unreachable) {
+        return { roundShots: newShots, roundScore: newRoundScore };
+      }
+
+      // Round over — evaluate
       const passed = goals >= cfg.requiredGoals;
 
+      // Only commit escrowed points on pass; failed rounds award nothing.
+      let newScore = state.score;
       if (passed) {
-        newScore += calcRoundBonus(state.rank, goals, cfg.shotsPerRound);
+        newScore += newRoundScore + calcRoundBonus(state.rank, goals, cfg.shotsPerRound);
       }
 
       const isLast = state.rank >= TOTAL_RANKS;
@@ -123,7 +129,14 @@ export const useCareerStore = create<CareerState>((set, get) => ({
         ]);
       }
 
-      return { roundShots: newShots, score: newScore, lives: newLives, roundPhase, leaderboard: newLB };
+      return {
+        roundShots: newShots,
+        roundScore: passed ? 0 : 0, // reset either way; committed on pass, discarded on fail
+        score: newScore,
+        lives: newLives,
+        roundPhase,
+        leaderboard: newLB,
+      };
     }),
 
   continueAfterRound: () =>
@@ -135,6 +148,7 @@ export const useCareerStore = create<CareerState>((set, get) => ({
       return {
         rank: passed ? state.rank + 1 : state.rank,
         roundShots: [],
+        roundScore: 0,
         roundPhase: "playing",
         roundKey: state.roundKey + 1,
       };

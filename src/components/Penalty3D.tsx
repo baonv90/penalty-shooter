@@ -59,6 +59,7 @@ export default function Penalty3D({
   players,
   gkTargetX = 0,
   gkType,
+  destroyChanceOverride,
 }: Penalty3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const stadiumId = useGameStore(state => state.stadiumId);
@@ -89,6 +90,7 @@ export default function Penalty3D({
     jerseyColor,
     gkType,
     gkTargetX,
+    destroyChanceOverride,
   });
   useEffect(() => {
     propsRef.current = {
@@ -106,8 +108,9 @@ export default function Penalty3D({
       jerseyColor,
       gkType,
       gkTargetX,
+      destroyChanceOverride,
     };
-  }, [phase, aimValue, scaleValue, ballTarget, gkType, jerseyColor, gkTargetX, players, onShotResolved, controlsRef, introActive, onIntroComplete, shotSpeed, difficulty]);
+  }, [phase, aimValue, scaleValue, ballTarget, gkType, jerseyColor, gkTargetX, players, onShotResolved, controlsRef, introActive, onIntroComplete, shotSpeed, difficulty, destroyChanceOverride]);
 
   const { startAnimation } = usePenaltyPhysics(propsRef);
   const createEntrance = useStadiumEntrance();
@@ -174,7 +177,7 @@ export default function Penalty3D({
         side: THREE.DoubleSide,
       });
       const timingRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.35, 0.42, 32),
+        new THREE.RingGeometry(0.2, 0.26, 32),
         ringMat
       );
       timingRing.rotation.x = -Math.PI / 2;
@@ -186,7 +189,7 @@ export default function Penalty3D({
         side: THREE.DoubleSide,
       });
       const innerCircle = new THREE.Mesh(
-        new THREE.CircleGeometry(0.35, 32),
+        new THREE.CircleGeometry(0.2, 32),
         innerCircleMat
       );
       innerCircle.rotation.x = -Math.PI / 2;

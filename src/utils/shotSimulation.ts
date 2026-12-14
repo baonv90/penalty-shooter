@@ -7,13 +7,14 @@ export const GOAL = { z: -4.04, halfWidth: 3.66, height: 2.44, depth: 1.5 };
 
 /** Shared by the aim indicator and the shot so both point at the same goal position. */
 export function getAimTargetX(aim: number) {
-  return -3.66 + THREE.MathUtils.clamp(aim, 0, 1) * 7.32;
+  const safeHalf = GOAL.halfWidth - 0.35;
+  return -safeHalf + THREE.MathUtils.clamp(aim, 0, 1) * (safeHalf * 2);
 }
 
 /** Continuous timing error replaces preselected goal/post/miss outcomes. */
 export function createShot(targetX: number, scale: number) {
   const error = THREE.MathUtils.clamp((scale - 1) / 2, 0, 1);
-  const spread = 0.04 + error * error * 0.4;
+  const spread = scale <= 1.05 ? 0.015 : 0.04 + error * error * 0.4;
   const mishit = THREE.MathUtils.clamp((scale - 1.5) / 1.7, 0, 1);
   const direction = Math.sign(targetX) || (Math.random() < 0.5 ? -1 : 1);
   // Mistimed edge shots drift outside the post rather than back toward the keeper.

@@ -22,7 +22,7 @@ export function usePenaltyGame() {
   // Ánh xạ aimValue (0->1) thành quỹ đạo chữ U
   // 0: Góc trên trái -> 0.25: Dưới trái -> 0.5: Giữa thấp -> 0.75: Dưới phải -> 1: Góc trên phải
   const getTargetCoords = (aim: number): [number, number, number] => {
-    const targetX = -3.5 + aim * 7.0; // Từ -3.5 đến 3.5
+    const targetX = -3.45 + aim * 6.9; // Từ -3.45 đến 3.45
     const normalizedAim = aim * 2 - 1; // -1 đến 1
     // Công thức Parabol
     const targetY = 2.4 - (1 - normalizedAim * normalizedAim) * 2.0;
@@ -83,7 +83,7 @@ export function usePenaltyGame() {
       ];
 
       // AI Thủ môn
-      const gkChoices = [-3.2, 0, 3.2];
+      const gkChoices = [-3.1, 0, 3.1];
       const gkX = gkChoices[Math.floor(Math.random() * gkChoices.length)];
 
       setBallTarget(finalTarget);

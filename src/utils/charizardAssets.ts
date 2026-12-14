@@ -13,7 +13,7 @@ export function preloadCharizardAssets(types: readonly string[] = ["charizard"])
   for (const type of types) {
     if (type === "charizard") kinds.add("dragon");
     if (type === "pikachu" || type === "mewtwo" || type === "psyduck" || type === "pidgey" || type === "gyarados" || type === "gengar") kinds.add(type);
-    if (type === "charizard" || type === "pikachu" || type === "mewtwo") kinds.add("fire");
+    if (type === "charizard" || type === "pikachu" || type === "mewtwo" || type === "gengar") kinds.add("fire");
   }
   return Promise.all([...kinds].map(kind => {
     if (pending.has(kind)) return pending.get(kind)!;

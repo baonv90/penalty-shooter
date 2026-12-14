@@ -45,16 +45,6 @@ export const CAREER_RANKS: CareerRank[] = [
   {
     rank: 4,
     label: "Semi-Pro",
-    badge: "🌪️",
-    gkType: "pidgey",
-    difficulty: "medium",
-    shotsPerRound: 5,
-    requiredGoals: 3,
-    flavour: "Pidgey's tornado gusts can send your shot off course!",
-  },
-  {
-    rank: 5,
-    label: "Pro",
     badge: "👻",
     gkType: "gengar",
     difficulty: "medium",
@@ -63,14 +53,24 @@ export const CAREER_RANKS: CareerRank[] = [
     flavour: "Gengar's giant frame smothers the corners.",
   },
   {
-    rank: 6,
-    label: "Elite",
+    rank: 5,
+    label: "Pro",
     badge: "🔥",
     gkType: "charizard",
     difficulty: "medium",
     shotsPerRound: 5,
     requiredGoals: 3,
     flavour: "Charizard breathes fire at anything that comes close!",
+  },
+  {
+    rank: 6,
+    label: "Elite",
+    badge: "🌪️",
+    gkType: "pidgey",
+    difficulty: "medium",
+    shotsPerRound: 5,
+    requiredGoals: 3,
+    flavour: "Pidgey's tornado gusts can send your shot off course!",
   },
   {
     rank: 7,
@@ -90,7 +90,7 @@ export const CAREER_RANKS: CareerRank[] = [
     difficulty: "hard",
     shotsPerRound: 5,
     requiredGoals: 4,
-    flavour: "Mewtwo destroys 40% of shots with raw psychic power.",
+    flavour: "Mewtwo destroys 35% of shots with raw psychic power.",
   },
 ];
 
@@ -98,12 +98,13 @@ export const CAREER_INITIAL_LIVES = 3;
 export const TOTAL_RANKS = CAREER_RANKS.length;
 
 // Solo-mode special-effect chance: starts at 0% for Rank 1, +8% per rank.
-// Rank 1=0%, 2=5%, 3=15%, 4=20%, 5=25%, 6=30%, 7=35%, 8=40%.
+// Rank 1=0%, 2=5%, 3=10%, 4=15%, 5=20%, 6=25%, 7=30%, 8=50%.
 export const BASE_SPECIAL_CHANCE = 0.0;
 export const CHANCE_PER_RANK = 0.05;
 
 export function getSpecialChance(rank: number): number {
-  const v = BASE_SPECIAL_CHANCE + (rank - 1) * CHANCE_PER_RANK;
+  const v =
+    BASE_SPECIAL_CHANCE + (rank === 8 ? 11 : rank - 1) * CHANCE_PER_RANK;
   return Math.max(0, Math.min(0.95, v));
 }
 

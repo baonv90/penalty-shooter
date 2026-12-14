@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Volume2, VolumeX, LogOut } from "lucide-react";
 import { useGameStore } from "./store/gameStore";
 import { useCareerStore } from "./store/careerStore";
 import HomeScreen from "./components/HomeScreen";
@@ -76,18 +77,23 @@ export default function App() {
       {(gamePhase !== "menu" || careerActive) && <div className="absolute bottom-3 right-3 sm:bottom-6 sm:right-6 z-[60] flex items-center gap-3">
           <button
             type="button"
-            onClick={() => careerActive ? exitCareer() : resetGame()}
-            aria-label="Back to home"
-            className="px-4 py-2.5 bg-red-700/90 hover:bg-red-600 text-white text-sm font-bold rounded-full border border-red-500 shadow-2xl flex items-center gap-2 transition-all active:scale-95 backdrop-blur-md"
+            onClick={handleToggleMute}
+            aria-label={muted ? "Unmute audio" : "Mute audio"}
+            aria-pressed={muted}
+            title={muted ? "Unmute" : "Mute"}
+            className="home-icon-button"
           >
-            🚪 Exit game
+            {muted ? <VolumeX size={21} /> : <Volume2 size={21} />}
           </button>
-        <button
-          onClick={handleToggleMute}
-          className="px-4 py-2.5 bg-slate-800/90 hover:bg-slate-700 text-white text-sm font-bold rounded-full border border-slate-600 shadow-2xl flex items-center gap-2 transition-all active:scale-95 backdrop-blur-md"
-        >
-          {muted ? "🔇 Unmute" : "🔊 Mute"}
-        </button>
+          <button
+            type="button"
+            onClick={() => careerActive ? exitCareer() : resetGame()}
+            aria-label="Exit to home"
+            title="Exit"
+            className="home-icon-button"
+          >
+            <LogOut size={21} />
+          </button>
       </div>}
     </main>
   );

@@ -220,4 +220,30 @@ button:focus-visible { outline: 2px solid #9df4ce; outline-offset: 5px; }
   color: #fde047;
   animation: careerRankUpPulse 1.4s ease-in-out infinite;
 }
+@keyframes careerCountdownPop {
+  0% { transform: scale(0.4); opacity: 0; }
+  40% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.career-countdown-digit {
+  font-size: clamp(6rem, 18vw, 11rem);
+  font-weight: 900;
+  line-height: 1;
+  color: #fde047;
+  text-shadow: 0 0 40px rgba(250,204,21,0.55), 0 6px 0 rgba(0,0,0,0.4);
+  animation: careerCountdownPop 0.9s ease-out;
+}
+@keyframes careerFlavourIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.career-flavour-banner {
+  background: linear-gradient(180deg, rgba(10,16,30,0.9), rgba(10,16,30,0.75));
+  border: 1px solid rgba(250,204,21,0.35);
+  border-radius: 14px;
+  padding: 12px 14px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  animation: careerFlavourIn 0.45s ease-out;
+}
 

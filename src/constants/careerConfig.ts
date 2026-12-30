@@ -90,15 +90,15 @@ export const CAREER_RANKS: CareerRank[] = [
     difficulty: "hard",
     shotsPerRound: 5,
     requiredGoals: 4,
-    flavour: "Mewtwo destroys 35% of shots with raw psychic power.",
+    flavour: "Mewtwo destroys shots with raw psychic power.",
   },
 ];
 
 export const CAREER_INITIAL_LIVES = 3;
 export const TOTAL_RANKS = CAREER_RANKS.length;
 
-// Solo-mode special-effect chance: starts at 0% for Rank 1, +8% per rank.
-// Rank 1=0%, 2=5%, 3=10%, 4=15%, 5=20%, 6=25%, 7=30%, 8=50%.
+// Solo-mode special-effect chance: starts at 0% for Rank 1, +5% per rank, with a jump for the last rank.
+// Rank 1=0%, 2=5%, 3=10%, 4=15%, 5=20%, 6=25%, 7=30%, 8=55%.
 export const BASE_SPECIAL_CHANCE = 0.0;
 export const CHANCE_PER_RANK = 0.05;
 

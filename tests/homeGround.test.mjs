@@ -19,7 +19,7 @@ const bundle = await build({
   },
   bundle: true, write: false, format: 'esm', platform: 'node', external: ['three'],
 });
-const source = bundle.outputFiles[0].text.replaceAll('"three"', JSON.stringify(import.meta.resolve('three')));
+const source = bundle.outputFiles[0].text.replace(/"(three(?:\/[^"\n]+)?)"/g, (_, name) => JSON.stringify(import.meta.resolve(name)));
 const { createStadiumSurroundings, createStadiumMiniature, createStadiumActivity, createOptimizedStadium,
   createFieldGrass, createFieldMarkings, FIELD, HOME_GROUND_BOULEVARD, getGameCameraFov, getGameCameraPosition,
   createStadiumAmbience } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);

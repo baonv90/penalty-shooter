@@ -12,21 +12,19 @@ export interface KickerCharacter {
   player: HumanPlayer;
   object: THREE.Group;
   state: { current: string | null };
-  setJersey: (hex: number) => void;
+  setKit: (hex: number, name: string) => void;
   update: (dt: number) => void;
 }
 
 export function createKickerCharacter(player: HumanPlayer): KickerCharacter {
-  let currentJersey: number | null = null;
   const state = { current: null as string | null };
   return {
     player,
     object: player.object as unknown as THREE.Group,
     state,
-    setJersey(hex: number) {
-      if (hex === currentJersey) return;
-      currentJersey = hex;
-      player.setConfig({ jersey: "#" + hex.toString(16).padStart(6, "0"), socks: "#" + hex.toString(16).padStart(6, "0") });
+    setKit(hex: number, name: string) {
+      const color = "#" + hex.toString(16).padStart(6, "0");
+      player.setConfig({ jersey: color, socks: color, name: name.toUpperCase().slice(0, 12) });
     },
     update(dt: number) {
       player.update(dt);

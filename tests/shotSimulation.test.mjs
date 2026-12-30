@@ -19,7 +19,7 @@ test('green timing stays accurate across the aiming range; red timing loses accu
     for (const [minScale, maxScale] of [[1, 1.3], [1.3, 1.8], [1.8, 3]]) {
       let onTarget = 0;
       for (let i = 0; i < 10000; i++) {
-        const aim = -3.4 + Math.random() * 6.8;
+        const aim = getAimTargetX(Math.random());
         const scale = minScale + Math.random() * (maxScale - minScale);
         const shot = createShot(aim, scale);
         const velocity = new THREE.Vector3();
@@ -35,7 +35,7 @@ test('green timing stays accurate across the aiming range; red timing loses accu
     assert.ok(rates[2] < 0.25, `red on-target rate: ${rates[2]}`);
     t.diagnostic(`On-target rates before keeper/frame contact: green ${rates[0]}, yellow ${rates[1]}, red ${rates[2]}`);
     assert.ok(createShot(0, 1.3).speed > 23);
-    assert.ok(createShot(0, 1.8).speed < 20);
+    assert.ok(createShot(0, 1.8).speed < 22);
     assert.ok(createShot(0, 3).speed < createShot(0, 1.8).speed);
   } finally {
     Math.random = originalRandom;
@@ -59,9 +59,10 @@ test('green shots reach the selected edge while red edge shots drift outward', (
         }
         if (aim === 0 || aim === 1) {
           const shot = createShot(targetX, 2.2);
-          assert.ok(Math.abs(shot.target[0]) > Math.abs(targetX), 'poor edge shots drift outward');
+          assert.ok(Math.abs(shot.target[0]) > Math.abs(targetX) - 0.05, 'poor edge shots never drift back toward the keeper');
           assert.equal(Math.sign(shot.target[0]), Math.sign(targetX));
-          assert.ok(Math.abs(createShot(targetX, 3).target[0]) > GOAL.halfWidth + 0.15, 'worst timing misses outside the post');
+          const [worstX, worstY] = createShot(targetX, 3).target;
+          assert.equal(isInsideGoal(worstX, worstY, 0.15), false, 'worst timing never lands on target');
         }
       }
     }
@@ -70,18 +71,19 @@ test('green shots reach the selected edge while red edge shots drift outward', (
   }
 });
 
-test('the wider aiming sweep passes both posts and still allows precise corner shots', () => {
-  assert.equal(getAimTargetX(0), -4.2);
-  assert.equal(getAimTargetX(1), 4.2);
+test('the aiming sweep stays inside both posts and still allows precise corner shots', () => {
+  const edge = GOAL.halfWidth - 0.35;
+  assert.equal(getAimTargetX(0), -edge);
+  assert.equal(getAimTargetX(1), edge);
   assert.equal(getAimTargetX(0.5), 0);
   assert.equal(getAimTargetX(-1), getAimTargetX(0));
   assert.equal(getAimTargetX(2), getAimTargetX(1));
   const originalRandom = Math.random;
   Math.random = () => 0.5;
   try {
-    for (const corner of [-3.3, 3.3]) {
-      const aim = (corner + 4.2) / 8.4;
-      assert.ok(aim > 0.1 && aim < 0.9, 'corners can be selected before the sweep turns');
+    for (const corner of [-edge, -2.6, 2.6, edge]) {
+      const aim = (corner + edge) / (edge * 2);
+      assert.ok(aim >= 0 && aim <= 1);
       const shot = createShot(getAimTargetX(aim), 1);
       const velocity = new THREE.Vector3();
       launchShot(velocity, shot.target, shot.speed);

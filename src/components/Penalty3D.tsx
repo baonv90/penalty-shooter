@@ -14,6 +14,8 @@ import {
 } from "../utils/humanPlayer";
 import { createKickerCharacter } from "../utils/playerAnimation";
 import { createGoalNet } from "./stadium/createGoalNet";
+import { createContactShadows } from "../utils/contactShadows";
+import { useCareerStore } from "../store/careerStore";
 import { createStadiumAmbience } from "../utils/stadiumAmbience";
 import { useStadiumEntrance } from "../hooks/useStadiumEntrance";
 import { getGameCameraFov, getGameCameraPosition } from "../utils/gameViewport";
@@ -25,7 +27,7 @@ import {
   disposeScene,
   ShotOutcome,
 } from "../utils/penaltyPhysics";
-import { Difficulty, GKType, Player, useGameStore } from "../store/gameStore";
+import { BallType, Difficulty, GKType, Player, useGameStore } from "../store/gameStore";
 import { preloadCharizardAssets } from "../utils/charizardAssets";
 import { isTVMode, sizeRenderer } from "../utils/tvPreset";
 import { optimizeStaticScene } from "../utils/optimizeStaticScene";
@@ -54,6 +56,12 @@ export interface Penalty3DProps {
   turn?: 0 | 1;
 }
 
+const BALL_STYLES: Record<BallType, THREE.MeshStandardMaterialParameters> = {
+  standard: { color: 0xffffff },
+  classic: { color: 0x9a5a2b },
+  modern: { color: 0x39ff14, emissive: 0x39ff14, emissiveIntensity: 0.25 },
+};
+
 export default function Penalty3D({
   shotSpeed = 19,
   difficulty = "medium",
@@ -74,6 +82,7 @@ export default function Penalty3D({
 }: Penalty3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const stadiumId = useGameStore((state) => state.stadiumId);
+  const ballType = useGameStore((state) => state.ballType);
   const preset = useGameStore((state) => state.renderPreset);
   const tvDiagnostics = useGameStore((state) => state.tvDiagnostics);
   const tvMode = isTVMode(preset);
@@ -201,15 +210,26 @@ export default function Penalty3D({
       scene.background = new THREE.Color(stadium.sky);
       scene.fog = new THREE.Fog(stadium.sky, 220, 600);
 
-      // Tối ưu hóa bóng đổ để tránh mỏi GPU TV
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      // TVs use cheap contact shadows instead of a shadow map.
+      renderer.shadowMap.enabled = !tvMode;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       scene.add(new THREE.AmbientLight(0xffffff, 0.8));
       const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-      dirLight.position.set(5, 15, 10);
+      // Centre the shadow frustum on the penalty area while keeping the light's direction.
+      dirLight.target.position.set(0, 0, -1);
+      dirLight.position.set(5, 15, 9);
       dirLight.castShadow = !tvMode;
       dirLight.shadow.mapSize.width = 1024; // Giảm map size để tối ưu
       dirLight.shadow.mapSize.height = 1024;
-      scene.add(dirLight);
+      const shadowCamera = dirLight.shadow.camera;
+      shadowCamera.left = -10;
+      shadowCamera.right = 10;
+      shadowCamera.top = 8;
+      shadowCamera.bottom = -8;
+      shadowCamera.near = 5;
+      shadowCamera.far = 32;
+      dirLight.shadow.normalBias = 0.03;
+      scene.add(dirLight, dirLight.target);
 
       // 1. SÂN CỎ & KHÁN ĐÀI (Đã Tối Ưu Tối Đa Bằng InstancedMesh)
       scene.add(createOptimizedPitch(stadiumId));
@@ -292,11 +312,21 @@ export default function Penalty3D({
       // 5. QUẢ BÓNG
       // Khởi tạo TextureLoader
       const textureLoader = new THREE.TextureLoader();
-      const ballTexture = textureLoader.load("/assets/ball2.jpg");
+      const ballTexture = textureLoader.load(
+        "/assets/ball2.jpg",
+        undefined,
+        undefined,
+        () => {
+          // An unloaded texture renders black; fall back to the plain ball colour.
+          ballMat.map = null;
+          ballMat.needsUpdate = true;
+        },
+      );
 
       // Tạo vật liệu với texture
       const ballMat = new THREE.MeshStandardMaterial({
         map: ballTexture,
+        ...BALL_STYLES[ballType],
         roughness: 0.4, // Bóng hơi nhám nhẹ giống da thật
         metalness: 0.1,
       });
@@ -317,11 +347,10 @@ export default function Penalty3D({
       const currentJerseyHex = getHexColor(propsRef.current.jerseyColor);
       const shooterPlayer = createKickerPlayer(
         currentJerseyHex,
-        propsRef.current.players[0]?.name ?? "PLAYER",
+        propsRef.current.players[propsRef.current.turn ?? 0]?.name ?? "PLAYER",
         10,
       );
       const kicker = createKickerCharacter(shooterPlayer);
-      kicker.setJersey(currentJerseyHex);
 
       const pGroup = new THREE.Group();
       pGroup.position.set(0.8, 0, 4.6);
@@ -376,7 +405,15 @@ export default function Penalty3D({
         getHexColor(propsRef.current.players[1]?.jerseyColor ?? "bg-blue-600"),
         stadiumId,
       );
+      // Scenery sits outside the shadow frustum, so keep it out of the shadow pass.
+      surroundings.traverse((object) => {
+        object.castShadow = false;
+      });
       scene.add(tvMode ? optimizeStaticScene(surroundings) : surroundings);
+      const contactShadows = tvMode
+        ? createContactShadows(ballGroup, pGroup, gkGroup)
+        : undefined;
+      if (contactShadows) scene.add(contactShadows.group);
       const activity = createStadiumActivity(
         getHexColor(propsRef.current.players[0]?.jerseyColor),
         getHexColor(propsRef.current.players[1]?.jerseyColor ?? "bg-blue-600"),
@@ -440,6 +477,7 @@ export default function Penalty3D({
         timingRingGroup,
         net: netGroup,
         updateNet: goalNet.updateBulge,
+        updateContactShadows: contactShadows?.update,
         kicker,
         gkData,
         gkGroup,
@@ -514,6 +552,7 @@ export default function Penalty3D({
     createEntrance,
     stadiumId,
     needsPokemon,
+    ballType,
     tvMode,
     tvDiagnostics,
   ]);
@@ -580,7 +619,9 @@ export default function Penalty3D({
             className="rounded-lg bg-green-600 px-5 py-3"
             onClick={(event) => {
               event.stopPropagation();
-              useGameStore.getState().resetGame();
+              const career = useCareerStore.getState();
+              if (career.active) career.exitCareer();
+              else useGameStore.getState().resetGame();
             }}
           >
             Back to home

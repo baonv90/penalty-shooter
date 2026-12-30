@@ -4,9 +4,10 @@ import { createShot, chooseKeeperDive, getAimTargetX } from "../utils/shotSimula
 import { randomizeShotQuality } from "../utils/shotQuality";
 import Penalty3D from "./Penalty3D";
 import { useGameStore } from "../store/gameStore";
+import { useVoiceShoot } from "../hooks/useVoiceShoot";
 
 export default function GameBoard3D() {
-  const { difficulty, players, turn, gamePhase, setShooting, recordShot, matchId } =
+  const { difficulty, players, turn, gamePhase, setShooting, recordShot, matchId, shootMethod } =
     useGameStore();
 
   const currentPlayer = players[turn];
@@ -132,6 +133,11 @@ export default function GameBoard3D() {
     }
   };
 
+  const voiceEnabled = shootMethod === "voice" && gamePhase === "playing";
+  const voiceStatus = useVoiceShoot(voiceEnabled, () => {
+    if (!introActive) handleInput();
+  });
+
   const resultTimer = useRef<ReturnType<typeof setTimeout>>();
   const shotResolved = useRef(false);
   const onShotResolved = useCallback(
@@ -203,6 +209,14 @@ export default function GameBoard3D() {
           gkTargetX={gkTargetX}
         />
         {introActive && <button type="button" onClick={event => { event.stopPropagation(); finishIntro(); }} className="absolute bottom-5 right-5 z-30 rounded-xl bg-slate-950/80 px-5 py-3 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-400">Skip entrance · OK / Enter</button>}
+
+        {voiceEnabled && !introActive && (phase === "aiming" || phase === "timing") && (
+          <div role="status" className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 bg-slate-900/90 border border-green-500/50 text-green-400 font-bold rounded-full text-xs whitespace-nowrap pointer-events-none">
+            {voiceStatus === "unavailable"
+              ? "Microphone unavailable. Tap or press OK."
+              : phase === "aiming" ? "🎙️ Shout to aim!" : "🎙️ Shout to shoot!"}
+          </div>
+        )}
 
         {/* Thông báo kết quả sút */}
         {resultMsg && (

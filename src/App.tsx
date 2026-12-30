@@ -13,7 +13,7 @@ import { getIsMuted, toggleMute } from "./utils/audio";
 export default function App() {
   const { gamePhase, winner, players, startGame, resetGame, graphicsMode, matchId } =
     useGameStore();
-  const { active: careerActive, roundKey, exitCareer } = useCareerStore();
+  const { active: careerActive, rank, exitCareer } = useCareerStore();
   const [muted, setMuted] = useState(getIsMuted());
 
   const handleToggleMute = () => {
@@ -33,7 +33,8 @@ export default function App() {
       {/* Main pitch */}
       <div className="relative flex-1 min-h-0 w-full overflow-hidden flex flex-col items-center">
         {careerActive ? (
-          <CareerBoard3D key={roundKey} />
+          // A retry keeps the loaded scene; only a new rank needs a different keeper.
+          <CareerBoard3D key={rank} />
         ) : gamePhase === "menu" ? (
           <HomeScreen muted={muted} onToggleMute={handleToggleMute} />
         ) : graphicsMode === "2d" ? (

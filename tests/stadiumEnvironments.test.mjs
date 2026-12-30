@@ -19,7 +19,7 @@ const bundle = await build({
   },
   bundle: true, write: false, format: 'esm', platform: 'node', external: ['three'],
 });
-const source = bundle.outputFiles[0].text.replaceAll('"three"', JSON.stringify(import.meta.resolve('three')));
+const source = bundle.outputFiles[0].text.replace(/"(three(?:\/[^"\n]+)?)"/g, (_, name) => JSON.stringify(import.meta.resolve(name)));
 const { createStadiumSurroundings, createStadiumActivity, createStadiumDrive, createRoadRoute, getTrainPosition, createOptimizedStadium, getStadiumLayout, getGameCameraFov } =
   await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
@@ -130,10 +130,16 @@ test('Stamford Bridge has closed stand buildings, sloping decks and roof-only tr
       assert.ok(Math.abs(hits[0].point.x) > 38);
     }
   }
-  const positions = bowl.getObjectByName('continuous-seating-decks').geometry.attributes.position;
-  for (let i = 0; i < positions.count; i += 3) {
-    const heights = [positions.getY(i), positions.getY(i + 1), positions.getY(i + 2)];
-    assert.ok(Math.max(...heights) > Math.min(...heights), 'the seating banks must slope continuously');
+  const decks = [];
+  bowl.traverse(object => { if (object.name.startsWith('seating-deck-level-')) decks.push(object); });
+  assert.ok(decks.length > 0, 'the stands must have seating decks');
+  for (const deck of decks) {
+    const { index, attributes: { position } } = deck.geometry;
+    const count = index ? index.count : position.count;
+    for (let i = 0; i < count; i += 3) {
+      const heights = [0, 1, 2].map(j => position.getY(index ? index.getX(i + j) : i + j));
+      assert.ok(Math.max(...heights) > Math.min(...heights), 'the seating banks must slope continuously');
+    }
   }
 });
 

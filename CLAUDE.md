@@ -11,6 +11,7 @@ npm run dev       # Start Vite dev server (default port 5173)
 npm run build     # tsc + Vite build (outputs to dist/)
 npm run deploy    # build + Firebase Hosting deploy
 npm run preview   # Preview production build locally
+npm test          # Run the Node test suite in tests/
 ```
 
 Build target is Chrome 68 for LG TV webOS 5/6 compatibility — avoid modern JS/CSS that Chrome 68 doesn't support.

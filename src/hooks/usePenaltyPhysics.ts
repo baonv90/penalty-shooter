@@ -48,6 +48,7 @@ export interface PhysicsElements {
   onReady?: () => void;
   onError?: (error: unknown) => void;
   updateNet?: (intensity: number) => void;
+  updateContactShadows?: (keeper: GKData) => void;
   updateAmbience?: (
     time: number,
     entering: boolean,
@@ -82,6 +83,7 @@ export function usePenaltyPhysics(
     reboundVel: new THREE.Vector3(),
     netBulgeTime: 0,
     currentJerseyHex: 0,
+    currentName: "",
   });
 
   const startAnimation = useCallback(
@@ -103,7 +105,10 @@ export function usePenaltyPhysics(
       const state = stateRef.current;
 
       // Khởi tạo màu áo gốc
+      const kickerName = () =>
+        propsRef.current.players[propsRef.current.turn ?? 0]?.name ?? "PLAYER";
       state.currentJerseyHex = getHexColor(propsRef.current.jerseyColor);
+      state.currentName = kickerName();
 
       let fanState: "idle" | "celebrate" = "idle";
 
@@ -242,9 +247,14 @@ export function usePenaltyPhysics(
 
         // Xử lý áo thay đổi màu
         const targetHex = getHexColor(jerseyColor);
-        if (state.currentJerseyHex !== targetHex) {
+        const targetName = kickerName();
+        if (
+          state.currentJerseyHex !== targetHex ||
+          state.currentName !== targetName
+        ) {
           state.currentJerseyHex = targetHex;
-          kicker.setJersey(targetHex);
+          state.currentName = targetName;
+          kicker.setKit(targetHex, targetName);
         }
 
         // NHỊP 1: Định hướng
@@ -605,6 +615,7 @@ export function usePenaltyPhysics(
         if (state.netBulgeTime > 0)
           state.netBulgeTime = Math.max(0, state.netBulgeTime - delta);
         elements.updateNet?.(state.netBulgeTime / 0.25);
+        elements.updateContactShadows?.(elements.gkData);
 
         // Reduce background uploads further on TV while keeping gameplay at the render rate.
         if (

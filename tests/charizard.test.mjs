@@ -45,7 +45,7 @@ test('a fire attack burns once before the goal line, cannot score, and resets th
   let rolls = 0;
   Math.random = () => { rolls++; return 0.1; };
   Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => now } });
-  globalThis.document = { hidden: false };
+  globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
   globalThis.requestAnimationFrame = fn => { nextFrame = fn; return 1; };
   globalThis.cancelAnimationFrame = () => {};
   try {

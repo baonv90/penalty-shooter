@@ -21,7 +21,8 @@ export interface GKData {
   custom?: {
     player: HumanPlayer;
     update: (dt: number) => void;
-    setDive: (side: "left" | "right" | "center" | null) => void;
+    /** Starts one dive so the hands reach the target after `stretch` seconds; null returns to the ready stance. */
+    setDive: (target: { x: number; y: number; stretch: number } | null) => void;
   };
   armL?: THREE.Object3D;
   armR?: THREE.Object3D;
@@ -99,12 +100,12 @@ function createHumanGK(): GKData {
   const group = new THREE.Group();
   group.add(player.object as unknown as THREE.Object3D);
   player.play("keeperReady");
-  let current: string | null = "keeperReady";
-  const setDive = (side: "left" | "right" | "center" | null) => {
-    const name = side === null ? "keeperReady" : side === "left" ? "diveLeft" : side === "right" ? "diveRight" : "diveCenter";
-    if (current === name) return;
-    current = name;
-    player.play(name);
+  let diving = false;
+  const setDive = (target: { x: number; y: number; stretch: number } | null) => {
+    if (diving === (target !== null)) return;
+    diving = target !== null;
+    if (target) player.dive(target);
+    else player.play("keeperReady");
   };
   return {
     group,

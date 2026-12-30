@@ -7,7 +7,7 @@ import * as THREE from 'three';
 const source = readFileSync(new URL('../src/utils/shotSimulation.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText
   .replace('"three"', JSON.stringify(import.meta.resolve('three')));
-const { createShot, chooseKeeperDive, getAimTargetX, launchShot, isInsideGoal, GOAL, SHOT_GRAVITY } =
+const { createShot, chooseKeeperDive, getAimTargetX, launchShot, isInsideGoal, humanDiveStart, HUMAN_DIVE_STRETCH, keeperReaction, GOAL, SHOT_GRAVITY } =
   await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 
 test('green timing stays accurate across the aiming range; red timing loses accuracy and speed', t => {
@@ -111,10 +111,21 @@ test('keepers can read a red shot when the same roll fails to read a green shot'
           return chooseKeeperDive(2, difficulty, type, scale);
         };
         assert.equal(dive(1.3), 0, `${difficulty}/${type} guesses on green`);
-        assert.equal(dive(3), 1.6, `${difficulty}/${type} reads red`);
+        assert.equal(dive(3), type === 'human' ? 2 : 1.6, `${difficulty}/${type} reads red`);
       }
     }
   } finally {
     Math.random = originalRandom;
   }
+});
+
+test('the human dive is stretched when a clean shot arrives, and harder keepers get closer to full stretch', () => {
+  const progress = (difficulty, speed) => {
+    const arrival = (2 - GOAL.z) / speed;
+    return (arrival - humanDiveStart(keeperReaction(difficulty, 1), speed)) / HUMAN_DIVE_STRETCH;
+  };
+  const clean = ['easy', 'medium', 'hard'].map(difficulty => progress(difficulty, 26));
+  assert.ok(clean[0] > 0.8 && clean[0] < clean[1] && clean[1] <= clean[2] && clean[2] <= 1.0001, `${clean}`);
+  // Slow shots are met at full stretch, never after the keeper has already landed.
+  for (const difficulty of ['easy', 'medium', 'hard']) assert.ok(progress(difficulty, 14) <= 1.0001);
 });

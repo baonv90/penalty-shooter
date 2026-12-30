@@ -3,6 +3,12 @@ import type { Difficulty, GKType } from "../store/gameStore";
 
 export const SHOT_GRAVITY = 9.81;
 export const KEEPER_DIVE_REACH = 1.6;
+/** Where the human keeper's hands can aim; Pokémon keepers use KEEPER_DIVE_REACH for their whole body. */
+export const HUMAN_HAND_REACH = 3.2;
+/** Seconds the human keeper needs from ready stance to full stretch. */
+export const HUMAN_DIVE_STRETCH = 0.36;
+/** The human keeper commits this long before the kick, less the reaction delay, as real keepers do. */
+const HUMAN_DIVE_LEAD = 0.24;
 export const GOAL = { z: -4.04, halfWidth: 3.66, height: 2.44, depth: 1.5 };
 
 /** Shared by the aim indicator and the shot so both point at the same goal position. */
@@ -66,7 +72,8 @@ export function chooseKeeperDive(
   const readsShot =
     Math.random() < readChance * (0.45 + error * 0.75) * greenShotBonus;
   const guess = readsShot ? targetX : (Math.random() * 2 - 1) * 3.1;
-  const reach = type === "psyduck" ? 0 : KEEPER_DIVE_REACH;
+  const reach =
+    type === "psyduck" ? 0 : type === "human" ? HUMAN_HAND_REACH : KEEPER_DIVE_REACH;
   return THREE.MathUtils.clamp(
     guess + (Math.random() * 2 - 1) * readingError,
     -reach,
@@ -82,6 +89,12 @@ export function keeperReaction(
     (difficulty === "easy" ? 0.16 : difficulty === "medium" ? 0.105 : 0.065) /
     Math.sqrt(speedMultiplier)
   );
+}
+
+/** Dive start relative to the kick: early for hard shots, later for slow ones so the stretch meets the ball. */
+export function humanDiveStart(reaction: number, shotSpeed: number) {
+  const arrival = (2 - GOAL.z) / shotSpeed;
+  return Math.max(reaction - HUMAN_DIVE_LEAD, arrival - HUMAN_DIVE_STRETCH);
 }
 
 export function isInsideGoal(x: number, y: number, radius: number) {

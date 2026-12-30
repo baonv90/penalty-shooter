@@ -103,7 +103,9 @@ There are two result guards: the physics loop's `resolved` flag and the controll
 
 ### Keeper behavior and special effects
 
-`chooseKeeperDive` guesses or imperfectly reads the shot, clamps movement to ±1.6 units, and commits once. Difficulty affects read probability, reading error and reaction delay; a character speed multiplier shortens reaction and dive duration. Psyduck has zero lateral reach.
+`chooseKeeperDive` guesses or imperfectly reads the shot, clamps the target to ±1.6 units (±3.2 for the human keeper, whose target is where the hands go), and commits once. Difficulty affects read probability, reading error and reaction delay; a character speed multiplier shortens reaction and dive duration. Psyduck has zero lateral reach.
+
+The human dive is built per shot by `player.dive({ x, y, stretch })` in `src/characters/player.js`, so the hands reach the chosen side at the ball's height. `humanDiveStart` times it: the keeper leaves slightly before the kick, less the difficulty's reaction delay, and waits longer for slow shots. `HUMAN_DIVE_LEAD` and `HUMAN_DIVE_STRETCH` in `shotSimulation.ts` are the balance controls.
 
 Special keepers can choose an attack instead of a dive. Fire/electric/psychic attacks hide the ball and resolve `burn`; wind/water attacks deflect it and resolve `save`. These attacks use scripted timing before goal crossing, not a simulated beam collision. The historical action name `fire` also covers non-fire attacks. These are optional spectacle and should not be dependencies of an extracted basic ball game.
 

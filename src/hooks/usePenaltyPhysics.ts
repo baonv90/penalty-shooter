@@ -20,6 +20,8 @@ import {
 import {
   GOAL,
   KEEPER_DIVE_REACH,
+  HUMAN_DIVE_STRETCH,
+  humanDiveStart,
   SHOT_GRAVITY,
   launchShot,
   keeperReaction,
@@ -366,14 +368,22 @@ export function usePenaltyPhysics(
             charizardAction,
           );
         } else if (gkData.custom) {
-          gkData.custom.update(delta);
           gkGroup.position.x = 0; // lateral motion is baked into the dive keyframes
-          if (shooting && diveElapsed >= 0) {
-            const side =
-              Math.abs(diveX) < 0.35 ? "center" : diveX > 0 ? "left" : "right";
-            gkData.custom.setDive(side);
-          } else if (!shooting) {
-            gkData.custom.setDive(null);
+          const sinceStart =
+            shotElapsed -
+            KICK_CONTACT_TIME -
+            humanDiveStart(reaction, propsRef.current.shotSpeed ?? 19);
+          if (shooting && sinceStart >= 0) {
+            gkData.custom.setDive({
+              x: gkTargetX ?? 0,
+              y: THREE.MathUtils.clamp(ballTarget[1], 0.15, 2.2),
+              stretch: HUMAN_DIVE_STRETCH,
+            });
+            // Start mid-frame so the dive does not depend on the frame rate.
+            gkData.custom.update(Math.min(delta, sinceStart));
+          } else {
+            if (!shooting) gkData.custom.setDive(null);
+            gkData.custom.update(delta);
           }
         } else if (shooting && diveElapsed >= 0) {
           divePose.elapsed = diveElapsed;

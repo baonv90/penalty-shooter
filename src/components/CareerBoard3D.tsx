@@ -1,12 +1,9 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import type { ShotOutcome } from "../utils/penaltyPhysics";
-import {
-  createShot,
-  chooseKeeperDive,
-  getAimTargetX,
-} from "../utils/shotSimulation";
-import { randomizeShotQuality } from "../utils/shotQuality";
+import { useState, useEffect } from "react";
 import Penalty3D from "./Penalty3D";
+import { ReplayBadge, ShotResultText, StreakBadge, WaterSplash } from "./ShotOverlays";
+import { useShotCycle } from "../hooks/useShotCycle";
+import { isBigSave, resultLabel, toShotResult } from "../utils/shotResult";
+import { isOnFire, withStreakBonus } from "../utils/streak";
 import { useCareerStore } from "../store/careerStore";
 import {
   getRankConfig,
@@ -22,6 +19,7 @@ export default function CareerBoard3D() {
   const {
     rank,
     lives,
+    streak,
     score,
     roundScore,
     roundShots,
@@ -51,13 +49,8 @@ export default function CareerBoard3D() {
     },
   ];
 
-  const [phase, setPhase] = useState<
-    "aiming" | "timing" | "shooting" | "result"
-  >("aiming");
-  const controlsRef = useRef({ aimValue: 0.5, scaleValue: 3 });
-  const [introActive, setIntroActive] = useState(true);
-  const finishIntro = useCallback(() => setIntroActive(false), []);
   const [resultMsg, setResultMsg] = useState("");
+  const [splash, setSplash] = useState(0);
   const [pointsPop, setPointsPop] = useState<{
     pts: number;
     tier: string;
@@ -71,179 +64,37 @@ export default function CareerBoard3D() {
     const t = setTimeout(() => setShowFlavour(false), 10000);
     return () => clearTimeout(t);
   }, [rank]);
-  const [ballTarget, setBallTarget] = useState<[number, number, number]>([
-    0, 0, 0,
-  ]);
-  const [shotSpeed, setShotSpeed] = useState(19);
-  const [gkTargetX, setGkTargetX] = useState(0);
-  const aimDirRef = useRef(1);
-  const scaleDirRef = useRef(1);
-  const chosenTargetX = useRef(0);
-  const shotQualityRef = useRef(3);
-  const shotResolved = useRef(false);
-  const resultTimer = useRef<ReturnType<typeof setTimeout>>();
-  const prevRankRef = useRef(rank);
 
-  const ringSpeed =
-    cfg.difficulty === "easy"
-      ? 0.035
-      : cfg.difficulty === "medium"
-        ? 0.05
-        : 0.075;
-
-  // Reset scene on rank change (shows entrance animation for new keeper)
-  useEffect(() => {
-    if (rank !== prevRankRef.current) {
-      prevRankRef.current = rank;
-      setIntroActive(true);
-      setPhase("aiming");
-      shotResolved.current = false;
-      clearTimeout(resultTimer.current);
-      setResultMsg("");
-      controlsRef.current.aimValue = 0.5;
-    }
-  }, [rank]);
-
-  // Aim / timing animation loop
-  useEffect(() => {
-    if (
-      introActive ||
-      roundPhase !== "playing" ||
-      (phase !== "aiming" && phase !== "timing")
-    )
-      return;
-    let animId: number;
-    let previousTime: number | undefined;
-    const loop = (time: number) => {
-      const frameScale =
-        previousTime === undefined
-          ? 1
-          : Math.min((time - previousTime) / (1000 / 60), 3);
-      previousTime = time;
-      if (phase === "aiming") {
-        const prev = controlsRef.current.aimValue;
-        let next = prev + 0.018 * frameScale * aimDirRef.current;
-        if (next >= 1) {
-          next = 1;
-          aimDirRef.current = -1;
-        }
-        if (next <= 0) {
-          next = 0;
-          aimDirRef.current = 1;
-        }
-        controlsRef.current.aimValue = next;
-      } else if (phase === "timing") {
-        const prev = controlsRef.current.scaleValue;
-        let next = prev + ringSpeed * frameScale * scaleDirRef.current;
-        if (next >= 3) {
-          next = 3;
-          scaleDirRef.current = -1;
-        }
-        if (next <= 1) {
-          next = 1;
-          scaleDirRef.current = 1;
-        }
-        controlsRef.current.scaleValue = next;
-      }
-      animId = requestAnimationFrame(loop);
-    };
-    animId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(animId);
-  }, [phase, roundPhase, ringSpeed, introActive]);
-
-  const handleInput = () => {
-    if (introActive) {
-      finishIntro();
-      return;
-    }
-    if (roundPhase !== "playing" || shotResolved.current) return;
-    if (phase === "aiming") {
-      chosenTargetX.current = getAimTargetX(controlsRef.current.aimValue);
-      const q = randomizeShotQuality();
-      controlsRef.current.scaleValue = q.scaleValue;
-      scaleDirRef.current = q.direction;
-      setPhase("timing");
-    } else if (phase === "timing") {
-      shotQualityRef.current = controlsRef.current.scaleValue;
-      setPhase("shooting");
-      const shot = createShot(
-        chosenTargetX.current,
-        controlsRef.current.scaleValue,
-      );
-      setBallTarget(shot.target);
-      setShotSpeed(shot.speed);
-      setGkTargetX(
-        chooseKeeperDive(
-          shot.target[0],
-          cfg.difficulty,
-          cfg.gkType,
-          controlsRef.current.scaleValue,
-        ),
-      );
-    }
-  };
-
-  const onShotResolved = useCallback(
-    (outcome: ShotOutcome) => {
-      if (shotResolved.current) return;
-      shotResolved.current = true;
-      setPhase("result");
-
-      const burnLabel =
-        cfg.gkType === "mewtwo"
-          ? "Destroyed!"
-          : cfg.gkType === "pikachu"
-            ? "Zapped!"
-            : cfg.gkType === "gengar"
-              ? "Cursed!"
-              : "Burned!";
-
-      const ptsEarned =
-        outcome === "goal" ? calcGoalScore(rank, shotQualityRef.current) : 0;
-
-      setResultMsg(
-        outcome === "save"
-          ? "Saved!"
-          : outcome === "goal"
-            ? "Goal!"
-            : outcome === "post"
-              ? "Post!"
-              : outcome === "crossbar"
-                ? "Crossbar!"
-                : outcome === "miss"
-                  ? "Miss!"
-                  : burnLabel,
-      );
-
-      if (ptsEarned > 0) {
-        setPointsPop({ pts: ptsEarned, tier: "", key: Date.now() });
-      }
-
-      resultTimer.current = setTimeout(
-        () => {
-          setResultMsg("");
-          setPointsPop(null);
-          const shotResult =
-            outcome === "save" || outcome === "burn"
-              ? "miss"
-              : outcome === "crossbar"
-                ? "post"
-                : outcome;
-          recordCareerShot(shotResult, shotQualityRef.current);
-          const q = randomizeShotQuality();
-          controlsRef.current.scaleValue = q.scaleValue;
-          scaleDirRef.current = q.direction;
-          controlsRef.current.aimValue = 0.5;
-          setPhase("aiming");
-          shotResolved.current = false;
-        },
-        outcome === "burn" ? 2800 : 1700,
+  const { phase, press, sceneProps } = useShotCycle({
+    playing: roundPhase === "playing",
+    difficulty: cfg.difficulty,
+    keeper: cfg.gkType,
+    onResolved: (outcome, detail, shot) => {
+      setResultMsg(resultLabel(outcome, cfg.gkType));
+      if (detail.attack === "water") setSplash((count) => count + 1);
+      if (outcome === "goal")
+        setPointsPop({
+          pts: withStreakBonus(calcGoalScore(rank, shot.quality), streak),
+          tier: isOnFire(streak) ? "STREAK BONUS" : "",
+          key: Date.now(),
+        });
+    },
+    // Show corner saves again, and a last-kick goal that wins the round.
+    wantsReplay: (outcome, detail, shot) => {
+      if (isBigSave(outcome, detail, shot.target[0])) return true;
+      const scored = roundShots.filter((result) => result === "goal").length;
+      return (
+        outcome === "goal" &&
+        scored + 1 === cfg.requiredGoals &&
+        roundShots.length + 1 === cfg.shotsPerRound
       );
     },
-    [recordCareerShot, cfg.gkType, rank],
-  );
-
-  useEffect(() => () => clearTimeout(resultTimer.current), []);
+    onComplete: (outcome, _detail, shot) => {
+      setResultMsg("");
+      setPointsPop(null);
+      recordCareerShot(toShotResult(outcome), shot.quality);
+    },
+  });
 
   // Auto-continue countdown after roundResult (both pass and fail/retry)
   useEffect(() => {
@@ -266,22 +117,6 @@ export default function CareerBoard3D() {
     return () => clearInterval(tick);
   }, [roundPhase, continueAfterRound]);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.target instanceof HTMLElement &&
-        e.target.closest("button, input, select, textarea")
-      )
-        return;
-      if ((e.code === "Space" || e.code === "Enter") && !e.repeat) {
-        e.preventDefault();
-        handleInput();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  });
-
   const goals = roundShots.filter((s) => s === "goal").length;
   const passed = goals >= cfg.requiredGoals;
   const nextCfg = rank < TOTAL_RANKS ? getRankConfig(rank + 1) : null;
@@ -289,7 +124,7 @@ export default function CareerBoard3D() {
   return (
     <div
       className="w-full h-full min-h-0 flex flex-col items-center justify-center bg-slate-950 text-white select-none relative overflow-hidden"
-      onClick={handleInput}
+      onClick={press}
     >
       {/* Career HUD */}
       <div className="absolute top-0 left-0 right-0 z-20 pointer-events-none">
@@ -393,20 +228,11 @@ export default function CareerBoard3D() {
       {/* 3D Scene */}
       <div className="w-full h-full min-h-0 relative overflow-hidden rounded-xl border border-slate-800 bg-slate-900 flex items-center justify-center">
         <Penalty3D
-          introActive={introActive}
-          onIntroComplete={finishIntro}
-          onShotResolved={onShotResolved}
-          phase={phase}
-          controlsRef={controlsRef}
-          aimValue={controlsRef.current.aimValue}
-          scaleValue={controlsRef.current.scaleValue}
-          difficulty={cfg.difficulty}
-          shotSpeed={shotSpeed}
-          ballTarget={ballTarget}
+          {...sceneProps}
           jerseyColor={AVAILABLE_COLORS[1]}
           players={mockPlayers}
           gkType={cfg.gkType}
-          gkTargetX={gkTargetX}
+          onFire={isOnFire(streak)}
           destroyChanceOverride={getSpecialChance(rank)}
         />
         {showFlavour && cfg.gkType !== "human" && (
@@ -439,19 +265,10 @@ export default function CareerBoard3D() {
             </div>
           </div>
         )}
-        {resultMsg && (
-          <div className="absolute inset-x-0 top-3 sm:top-6 flex justify-center px-4 z-30 pointer-events-none">
-            <h2
-              className="shot-result-text"
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              {resultMsg}
-            </h2>
-          </div>
-        )}
-        {pointsPop && (
+        {splash > 0 && <WaterSplash key={splash} />}
+        {phase !== "replay" && <StreakBadge streak={streak} className="top-24" />}
+        {phase === "replay" ? <ReplayBadge /> : <ShotResultText message={resultMsg} />}
+        {pointsPop && phase !== "replay" && (
           <div className="absolute inset-0 flex items-center justify-center z-40 pointer-events-none">
             <div key={pointsPop.key} className="career-points-pop">
               +{pointsPop.pts.toLocaleString()}

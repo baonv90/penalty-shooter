@@ -20,7 +20,7 @@ export const CAREER_RANKS: CareerRank[] = [
     difficulty: "easy",
     shotsPerRound: 5,
     requiredGoals: 1,
-    flavour: "Psyduck is confused... and rooted to the spot.",
+    flavour: "Psyduck freezes, or panics and dives the wrong way.",
   },
   {
     rank: 2,
@@ -40,7 +40,7 @@ export const CAREER_RANKS: CareerRank[] = [
     difficulty: "easy",
     shotsPerRound: 5,
     requiredGoals: 2,
-    flavour: "Gyarados unleashes a tidal wave of blocks.",
+    flavour: "Gyarados blocks with its tail and soaks the screen.",
   },
   {
     rank: 4,
@@ -50,7 +50,7 @@ export const CAREER_RANKS: CareerRank[] = [
     difficulty: "medium",
     shotsPerRound: 5,
     requiredGoals: 3,
-    flavour: "Gengar's giant frame smothers the corners.",
+    flavour: "Gengar fades from sight and reappears where it dives.",
   },
   {
     rank: 5,

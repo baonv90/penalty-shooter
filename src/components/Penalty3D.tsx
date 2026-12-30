@@ -16,6 +16,7 @@ import { createKickerCharacter } from "../utils/playerAnimation";
 import { createGoalNet } from "./stadium/createGoalNet";
 import { createContactShadows } from "../utils/contactShadows";
 import { useCareerStore } from "../store/careerStore";
+import { useTrainingStore } from "../store/trainingStore";
 import { createStadiumAmbience } from "../utils/stadiumAmbience";
 import { useStadiumEntrance } from "../hooks/useStadiumEntrance";
 import { getGameCameraFov, getGameCameraPosition } from "../utils/gameViewport";
@@ -32,20 +33,24 @@ import { preloadCharizardAssets } from "../utils/charizardAssets";
 import { isTVMode, sizeRenderer } from "../utils/tvPreset";
 import { optimizeStaticScene } from "../utils/optimizeStaticScene";
 import type { createTVProfiler } from "../utils/tvProfiler";
-import { getStadium } from "../constants/stadiums";
+import { getStadium, type StadiumId } from "../constants/stadiums";
+import type { ShotControls, ShotPhase } from "../hooks/useShotCycle";
+import type { ShotDetail } from "../utils/shotResult";
+import { createBallFire } from "../utils/ballFire";
+import { createTrainingTargetMeshes, type TrainingTarget } from "../utils/trainingTargets";
 
 export interface Penalty3DProps {
   shotSpeed?: number;
   difficulty?: Difficulty;
   introActive?: boolean;
   onIntroComplete?: () => void;
-  controlsRef?: React.MutableRefObject<{
-    aimValue: number;
-    scaleValue: number;
-  }>;
-  onShotResolved?: (outcome: ShotOutcome) => void;
-  phase: "aiming" | "timing" | "power" | "shooting" | "result";
-  aimValue: number;
+  controlsRef?: React.MutableRefObject<ShotControls>;
+  onShotResolved?: (outcome: ShotOutcome, detail?: ShotDetail) => void;
+  onReplayEnd?: () => void;
+  /** The scene is loaded and its first frame is on the way. */
+  onSceneReady?: () => void;
+  phase: ShotPhase;
+  aimValue?: number;
   scaleValue?: number;
   ballTarget: [number, number, number];
   jerseyColor?: string;
@@ -54,6 +59,13 @@ export interface Penalty3DProps {
   gkType?: GKType;
   destroyChanceOverride?: number;
   turn?: 0 | 1;
+  /** The current player is on a goal streak: the ball burns and the crowd is louder. */
+  onFire?: boolean;
+  /** Training: nobody in goal, and targets to hit instead. */
+  keeperless?: boolean;
+  targets?: TrainingTarget[];
+  /** Play somewhere other than the selected stadium. */
+  stadiumId?: StadiumId;
 }
 
 const BALL_STYLES: Record<BallType, THREE.MeshStandardMaterialParameters> = {
@@ -62,26 +74,11 @@ const BALL_STYLES: Record<BallType, THREE.MeshStandardMaterialParameters> = {
   modern: { color: 0x39ff14, emissive: 0x39ff14, emissiveIntensity: 0.25 },
 };
 
-export default function Penalty3D({
-  shotSpeed = 19,
-  difficulty = "medium",
-  introActive = false,
-  onIntroComplete,
-  controlsRef,
-  onShotResolved,
-  phase,
-  aimValue,
-  scaleValue,
-  ballTarget,
-  jerseyColor = "bg-red-600",
-  players,
-  gkTargetX = 0,
-  gkType,
-  destroyChanceOverride,
-  turn = 0,
-}: Penalty3DProps) {
+export default function Penalty3D(props: Penalty3DProps) {
+  const { players, gkType, stadiumId: venue } = props;
   const containerRef = useRef<HTMLDivElement>(null);
-  const stadiumId = useGameStore((state) => state.stadiumId);
+  const selectedStadium = useGameStore((state) => state.stadiumId);
+  const stadiumId = venue ?? selectedStadium;
   const ballType = useGameStore((state) => state.ballType);
   const preset = useGameStore((state) => state.renderPreset);
   const tvDiagnostics = useGameStore((state) => state.tvDiagnostics);
@@ -115,61 +112,18 @@ export default function Penalty3D({
   const [loadError, setLoadError] = useState(false);
 
   // Sync Props xuống Hook
-  const propsRef = useRef<Penalty3DProps>({
-    shotSpeed,
-    difficulty,
-    introActive,
-    onIntroComplete,
-    controlsRef,
-    players,
-    onShotResolved,
-    phase,
-    aimValue,
-    scaleValue,
-    ballTarget,
-    jerseyColor,
-    gkType,
-    gkTargetX,
-    destroyChanceOverride,
-    turn,
-  });
+  const live: Penalty3DProps = {
+    shotSpeed: 19,
+    difficulty: "medium",
+    jerseyColor: "bg-red-600",
+    gkTargetX: 0,
+    turn: 0,
+    ...props,
+  };
+  const propsRef = useRef(live);
   useEffect(() => {
-    propsRef.current = {
-      shotSpeed,
-      difficulty,
-      introActive,
-      onIntroComplete,
-      controlsRef,
-      players,
-      onShotResolved,
-      phase,
-      aimValue,
-      scaleValue,
-      ballTarget,
-      jerseyColor,
-      gkType,
-      gkTargetX,
-      destroyChanceOverride,
-      turn,
-    };
-  }, [
-    phase,
-    aimValue,
-    scaleValue,
-    ballTarget,
-    gkType,
-    jerseyColor,
-    gkTargetX,
-    players,
-    onShotResolved,
-    controlsRef,
-    introActive,
-    onIntroComplete,
-    shotSpeed,
-    difficulty,
-    destroyChanceOverride,
-    turn,
-  ]);
+    propsRef.current = live;
+  });
 
   const { startAnimation } = usePenaltyPhysics(propsRef);
   const createEntrance = useStadiumEntrance();
@@ -275,6 +229,23 @@ export default function Penalty3D({
       timingRingGroup.add(innerCircle);
       scene.add(timingRingGroup);
 
+      // Drawn over the keeper and net so the chosen spot is always visible.
+      const aimMarker = new THREE.Group();
+      const markerMat = new THREE.MeshBasicMaterial({
+        color: 0xfacc15,
+        transparent: true,
+        opacity: 0.95,
+        depthTest: false,
+        side: THREE.DoubleSide,
+      });
+      for (const geometry of [new THREE.RingGeometry(0.22, 0.3, 32), new THREE.CircleGeometry(0.07, 16)]) {
+        const mesh = new THREE.Mesh(geometry, markerMat);
+        mesh.renderOrder = 10;
+        aimMarker.add(mesh);
+      }
+      aimMarker.visible = false;
+      scene.add(aimMarker);
+
       // 4. KHUNG THÀNH
       const goalGroup = new THREE.Group();
       goalGroup.position.set(0, 0, -4.04);
@@ -342,6 +313,12 @@ export default function Penalty3D({
       ballGroup.add(ballCore); // Bỏ ballWire đi
 
       scene.add(ballGroup);
+      const ballFire = createBallFire(ballMat);
+      scene.add(ballFire.points);
+      const trainingTargets = propsRef.current.targets
+        ? createTrainingTargetMeshes()
+        : undefined;
+      if (trainingTargets) scene.add(trainingTargets.group);
 
       // 6. CẦU THỦ VÀ THỦ MÔN
       const currentJerseyHex = getHexColor(propsRef.current.jerseyColor);
@@ -379,6 +356,7 @@ export default function Penalty3D({
       const gkGroup = new THREE.Group();
       gkGroup.position.set(0, 0, -3.9);
       gkGroup.add(gkData.group);
+      gkGroup.visible = !propsRef.current.keeperless;
       scene.add(gkGroup);
 
       // Home-ground only: a female supporter standing on the left sideline, cheering on goals by player 1.
@@ -453,7 +431,9 @@ export default function Penalty3D({
               }
             : undefined,
         onReady: () => {
-          if (!cancelled) setLoading(false);
+          if (cancelled) return;
+          setLoading(false);
+          propsRef.current.onSceneReady?.();
         },
         onError: (error) => {
           console.error("Could not prepare stadium shaders", error);
@@ -465,8 +445,8 @@ export default function Penalty3D({
         updateEntrance,
         updateSurroundings: (delta, entering) =>
           activity.update(delta, stadiumId === "home-ground" || entering),
-        updateAmbience: (time, entering, celebrating) => {
-          if (!entering) ambience.updateMatch(time, celebrating);
+        updateAmbience: (time, entering, celebrating, excited) => {
+          if (!entering) ambience.updateMatch(time, celebrating, excited);
         },
         scene,
         camera,
@@ -475,6 +455,9 @@ export default function Penalty3D({
         pGroup,
         aimArrowGroup,
         timingRingGroup,
+        aimMarker,
+        updateBallFire: (delta, active) => ballFire.update(delta, ballGroup, active),
+        updateTargets: trainingTargets?.update,
         net: netGroup,
         updateNet: goalNet.updateBulge,
         updateContactShadows: contactShadows?.update,
@@ -620,7 +603,9 @@ export default function Penalty3D({
             onClick={(event) => {
               event.stopPropagation();
               const career = useCareerStore.getState();
+              const training = useTrainingStore.getState();
               if (career.active) career.exitCareer();
+              else if (training.active) training.exit();
               else useGameStore.getState().resetGame();
             }}
           >

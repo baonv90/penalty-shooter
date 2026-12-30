@@ -22,8 +22,8 @@ React + Three.js penalty shootout game. Zustand manages global state; Three.js s
 
 **Game flow:**
 1. `HomeScreen` — player/difficulty/stadium setup, writes to Zustand store
-2. `App.tsx` — switches between HomeScreen, GameBoard3D (or 2D fallback `PenaltySpot`)
-3. `GameBoard3D` — orchestrates the shot lifecycle: **aiming → timing → shooting → result**; drives Three.js imperatively via `useRef` callbacks
+2. `App.tsx` — switches between HomeScreen, GameBoard3D (or 2D fallback `PenaltySpot`), CareerBoard3D (Solo League) and TrainingBoard3D (Training Ground)
+3. `useShotCycle` — shared by all three 3D boards: **aiming → height → timing → shooting → result → (replay)**; the boards only decide scoring, messages and which shots get a replay
 4. `Penalty3D` — owns the Three.js `WebGLRenderer`, scene, camera, and animation loop; exposes imperative handles back to `GameBoard3D`
 5. `usePenaltyPhysics` — per-frame physics tick: ballistic trajectory + swept-sphere collision against keeper mesh and goal frame
 
@@ -46,7 +46,11 @@ React + Three.js penalty shootout game. Zustand manages global state; Three.js s
 | File | Role |
 |------|------|
 | `src/store/gameStore.ts` | All game state |
-| `src/components/GameBoard3D.tsx` | Shot phase controller |
+| `src/hooks/useShotCycle.ts` | Shot phases, controls and timing for every 3D mode |
+| `src/components/GameBoard3D.tsx` | Two-player match |
+| `src/components/TrainingBoard3D.tsx` | Target practice; rules in `src/utils/trainingTargets.ts` |
+| `src/utils/shotReplay.ts` | Records poses during a shot and plays them back |
+| `src/utils/streak.ts` | Goal streak rules (burning ball, bonus points) |
 | `src/components/Penalty3D.tsx` | Three.js scene owner |
 | `src/hooks/usePenaltyPhysics.ts` | Physics loop |
 | `src/utils/shotSimulation.ts` | Trajectory + keeper AI |

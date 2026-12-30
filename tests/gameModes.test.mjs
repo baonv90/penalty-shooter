@@ -1,0 +1,133 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import * as THREE from 'three';
+
+const bundle = await build({
+  stdin: {
+    contents: `export * from './src/utils/streak'; export * from './src/utils/shotResult'; export * from './src/utils/shotReplay';
+      export { nextTargets, findHitTarget, TARGET_COUNT, TARGET_RADIUS } from './src/utils/trainingTargets';
+      export { createShot, chooseKeeperDive, getAimTargetY, humanDiveY, isInsideGoal } from './src/utils/shotSimulation';
+      export { useCareerStore } from './src/store/careerStore'; export { calcGoalScore } from './src/constants/careerConfig';`,
+    resolveDir: new URL('..', import.meta.url).pathname,
+  },
+  bundle: true, write: false, format: 'esm', platform: 'node', external: ['three'],
+  plugins: [{ name: 'no-react', setup(build) {
+    build.onResolve({ filter: /^zustand$/ }, () => ({ path: 'zustand', namespace: 'test' }));
+    build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: `export const create = init => { let state;
+      const set = next => { state = { ...state, ...(typeof next === 'function' ? next(state) : next) }; };
+      state = init(set, () => state); return { getState: () => state, setState: set }; };` }));
+  } }],
+});
+const source = bundle.outputFiles[0].text.replace(/"(three(?:\/[^"\n]+)?)"/g, (_, name) => JSON.stringify(import.meta.resolve(name)));
+const game = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+
+const withRandom = (value, run) => {
+  const original = Math.random;
+  Math.random = typeof value === 'function' ? value : () => value;
+  try { return run(); } finally { Math.random = original; }
+};
+
+test('a streak counts only the latest goals in a row and lights the ball from three', () => {
+  assert.equal(game.goalStreak([]), 0);
+  assert.equal(game.goalStreak(['goal', 'goal', 'miss', 'goal', 'goal']), 2);
+  assert.equal(game.goalStreak(['goal', 'goal', 'goal', 'post']), 0);
+  assert.equal(game.isOnFire(2), false);
+  assert.equal(game.isOnFire(3), true);
+  assert.equal(game.withStreakBonus(100, 2), 100);
+  assert.equal(game.withStreakBonus(100, 3), 150);
+});
+
+test('a Solo League streak carries into the next rank, pays its bonus and ends on a miss', () => {
+  const { getState } = game.useCareerStore;
+  getState().startCareer('Bao');
+  for (let i = 0; i < 5; i++) getState().recordCareerShot('goal', 1);
+  assert.equal(getState().roundPhase, 'roundResult');
+  const first = game.calcGoalScore(1, 1);
+  // Three normal goals, then two on fire, plus the bonus for a perfect round.
+  assert.equal(getState().score, first * 3 + first * 1.5 * 2 + 800);
+  getState().continueAfterRound();
+  assert.equal(getState().rank, 2);
+  assert.equal(getState().streak, 5);
+  getState().recordCareerShot('goal', 1);
+  assert.equal(getState().roundScore, game.calcGoalScore(2, 1) * 1.5);
+  getState().recordCareerShot('miss', 1);
+  assert.equal(getState().streak, 0);
+});
+
+test('every aimed height is on target when green, and only high shots go over when mistimed', () => {
+  for (const roll of [0, 0.5, 0.999]) withRandom(roll, () => {
+    for (const aim of [0, 0.5, 1]) for (const x of [-3, 0.2, 3]) {
+      const [shotX, shotY] = game.createShot(x, 1.3, game.getAimTargetY(aim)).target;
+      assert.ok(game.isInsideGoal(shotX, shotY, 0.15), `aim ${aim} at ${x}: ${shotX},${shotY}`);
+    }
+    assert.ok(game.createShot(2.5, 1.7, game.getAimTargetY(0)).target[1] < 1.5);
+    assert.ok(game.createShot(2.5, 1.7, game.getAimTargetY(1)).target[1] > 2.4);
+  });
+  const high = game.getAimTargetY(1);
+  assert.ok(game.createShot(0, 1, high).speed < 12, 'a high shot down the middle is chipped');
+  assert.ok(game.createShot(3, 1, high).speed > 20, 'a high corner is still struck hard');
+});
+
+test('a full-stretch dive cannot reach the top corner, but a jump in the middle can go high', () => {
+  assert.ok(game.humanDiveY(3, 1.85) < 1.4);
+  assert.ok(game.humanDiveY(-3, 1.85) < 1.4);
+  assert.equal(game.humanDiveY(3, 0.4), 0.4);
+  assert.equal(game.humanDiveY(0, 1.85), 1.85);
+});
+
+test('Psyduck freezes or dives away from the ball, never toward it', () => {
+  const dives = [-2.5, 2.5].map(x => Array.from({ length: 200 }, () => game.chooseKeeperDive(x, 'easy', 'psyduck', 1.2)));
+  assert.ok(dives[0].every(x => x >= 0) && dives[1].every(x => x <= 0));
+  for (const list of dives) assert.ok(list.some(x => x === 0) && list.some(x => Math.abs(x) > 0.8));
+});
+
+test('only wide saves made by the keeper itself are replayed', () => {
+  assert.equal(game.isBigSave('save', {}, 2.5), true);
+  assert.equal(game.isBigSave('save', {}, 0.5), false);
+  assert.equal(game.isBigSave('save', { attack: 'water' }, 2.5), false);
+  assert.equal(game.isBigSave('goal', {}, 2.5), false);
+});
+
+test('training targets never overlap, survive misses and move after a hit', () => {
+  for (let round = 0; round < 200; round++) {
+    let targets = game.nextTargets([]);
+    assert.equal(targets.length, game.TARGET_COUNT);
+    for (const a of targets) for (const b of targets)
+      if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > game.TARGET_RADIUS * 2);
+    assert.deepEqual(game.nextTargets(targets), targets, 'a miss changes nothing');
+    const hit = game.findHitTarget(targets, targets[1].x + 0.2, targets[1].y - 0.1);
+    assert.equal(hit.id, targets[1].id);
+    const next = game.nextTargets(targets, hit.id);
+    assert.deepEqual([next[0], next[2]], [targets[0], targets[2]]);
+    assert.notEqual(next[1].id, hit.id);
+    assert.ok(next[1].x !== hit.x || next[1].y !== hit.y);
+  }
+  assert.equal(game.findHitTarget([{ id: 1, x: 2, y: 1, points: 10 }], 0, 1), undefined);
+});
+
+test('a replay reproduces recorded poses, blends between frames and starts afresh for each shot', () => {
+  const replay = game.createShotReplay();
+  assert.equal(replay.apply(1), undefined);
+  const root = new THREE.Group();
+  const joint = new THREE.Object3D();
+  root.add(joint);
+  replay.begin([root]);
+  for (let i = 0; i <= 4; i++) {
+    root.position.x = i;
+    joint.rotation.z = i * 0.2;
+    replay.record(1 + i * 0.1, { ballVisible: i < 4, net: i / 4 });
+  }
+  root.position.x = 99;
+  const middle = replay.apply(1.15);
+  assert.ok(Math.abs(root.position.x - 1.5) < 1e-4);
+  assert.ok(Math.abs(joint.rotation.z - 0.3) < 1e-4);
+  assert.ok(Math.abs(middle.net - 0.375) < 1e-4);
+  assert.equal(replay.apply(5).ballVisible, false);
+  assert.equal(root.position.x, 4);
+  replay.begin([root]);
+  assert.equal(replay.apply(1), undefined);
+  // Long shots stop recording instead of growing without limit.
+  for (let i = 0; i < 1000; i++) replay.record(i / 30, { ballVisible: true, net: 0 });
+  assert.ok(replay.end < 6);
+});

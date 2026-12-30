@@ -393,6 +393,7 @@ export function createPlayer(initial = {}) {
 
   // ----- animation state -----
   let diveAnim = null;
+  let offsetX = 0, blendTime = 0.15;
   let current = 'idle', time = 0, blend = 1, then = null, onEvent = null;
   let fired = new Set();
   const applied = pose();
@@ -410,6 +411,9 @@ export function createPlayer(initial = {}) {
     const a = name === 'dive' ? diveAnim : ANIMS[name];
     if (!a) throw new Error(`Unknown animation "${name}"`);
     snapshot = copyPose(applied);
+    // `stay` keeps the character where the last animation left it; `blendTime` slows the change of pose.
+    offsetX = opts.stay ? applied.x : 0;
+    blendTime = opts.blendTime ?? 0.15;
     blend = 0; time = 0; current = name;
     then = 'then' in opts ? opts.then : a.loop || a.hold ? null : a.next ?? 'idle';
     onEvent = opts.onEvent ?? null;
@@ -485,9 +489,10 @@ export function createPlayer(initial = {}) {
     }
     if (!a.loop && time >= a.duration && then) { play(then); return update(0); }
     const t = a.loop && a.duration ? time % a.duration : Math.min(time, a.duration ?? Infinity);
-    const target = a.sample(t);
+    const target = copyPose(a.sample(t));
+    target.x += offsetX;
     if (blend < 1) {
-      blend = Math.min(1, blend + dt / 0.15);
+      blend = Math.min(1, blend + dt / blendTime);
       lerpPose(snapshot, target, smooth(blend), applied);
     } else copyPose(target, applied);
     applyPose(applied);

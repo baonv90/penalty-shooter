@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Check, ChevronRight, MapPin, Play, Settings2, Trophy, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, ChevronRight, MapPin, Play, Settings2, Target, Trophy, Volume2, VolumeX, X } from "lucide-react";
 import { getStadium } from "../constants/stadiums";
 import { useGameStore } from "../store/gameStore";
 import { useCareerStore } from "../store/careerStore";
+import { useTrainingStore } from "../store/trainingStore";
 import { initAudio } from "../utils/audio";
 import Settings from "./Settings";
 import Leaderboard from "./Leaderboard";
@@ -66,6 +67,11 @@ export default function HomeScreen({ muted, onToggleMute }: { muted: boolean; on
     startCareer(players[0].name);
   };
 
+  const startTraining = () => {
+    initAudio();
+    useTrainingStore.getState().start();
+  };
+
   return (
     <div className="home-screen" onPointerDown={initAudio} onKeyDown={initAudio} style={{ "--venue-color": stadium.color } as React.CSSProperties}>
       <StadiumBackdrop stadiumId={stadiumId} muted={muted} />
@@ -78,6 +84,7 @@ export default function HomeScreen({ muted, onToggleMute }: { muted: boolean; on
           <div className="home-actions">
             <button type="button" className="home-play" onClick={quickPlay}><Play size={19} fill="currentColor" /><span>Play</span><ChevronRight size={20} /></button>
             <button type="button" className="home-settings" onClick={startSoloLeague}><Trophy size={18} /><span>Solo League</span></button>
+            <button type="button" className="home-settings" onClick={startTraining}><Target size={18} /><span>Training Ground</span></button>
             <button type="button" className="home-settings" onClick={() => setPanel("settings")}><Settings2 size={18} /><span>Settings</span></button>
           </div>
           <p className="home-play-caption">DEFAULT RULES <span>·</span> LOCAL 2 PLAYER <span>·</span> SOLO MODE</p>

@@ -57,7 +57,7 @@ interface GameState {
   setStadium: (stadiumId: StadiumId) => void;
 }
 
-const checkWinner = (
+export const checkWinner = (
   p1Shots: ShotResult[],
   p2Shots: ShotResult[]
 ): number | null => {

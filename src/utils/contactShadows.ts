@@ -49,6 +49,7 @@ export function createContactShadows(
       // The human dive moves the hips joint, while Pokémon move the whole group.
       const hips = keeperData.custom?.player.joints()["hips"];
       (hips ?? keeper).getWorldPosition(position);
+      keeperPatch.visible = keeper.visible;
       keeperPatch.position.x = position.x;
       keeperPatch.position.z = position.z;
     },

@@ -137,15 +137,31 @@ export function createPsyduckKeeper(): GKData {
     speedMultiplier: 1,
     pokemon: {
       mouth: head,
-      stationary: true,
+      passive: true,
       destroyChance: 0,
-      animate(time) {
+      animate(time, elapsed, duration, _targetY, targetX) {
         const cycle = time % 7;
-        const touch =
-          THREE.MathUtils.smoothstep(cycle, 2, 2.7) *
-          (1 - THREE.MathUtils.smoothstep(cycle, 4.2, 5));
-        group.position.y = 0;
-        group.rotation.set(0, 0, 0);
+        const panicking = elapsed >= 0 && Math.abs(targetX) > 0.1;
+        const push = panicking
+          ? THREE.MathUtils.smoothstep(elapsed / duration, 0, 1)
+          : 0;
+        const settle =
+          1 - THREE.MathUtils.smoothstep((elapsed - 1.1) / 0.5, 0, 1);
+        // Both hands go to its head, for the usual headache or in a panic.
+        const touch = panicking
+          ? THREE.MathUtils.smoothstep(elapsed, 0, 0.12)
+          : THREE.MathUtils.smoothstep(cycle, 2, 2.7) *
+            (1 - THREE.MathUtils.smoothstep(cycle, 4.2, 5));
+        // Hop sideways, shaking its head, then topple over.
+        group.position.y = panicking
+          ? Math.sin(Math.min(elapsed / 0.55, 1) * Math.PI) * 0.35 +
+            push * settle * 0.3
+          : 0;
+        group.rotation.set(
+          0,
+          panicking ? Math.sin(time * 28) * 0.3 * settle : 0,
+          panicking ? -Math.sign(targetX) * push * settle * 1.25 : 0,
+        );
         for (const arm of arms) {
           arm.shoulder.quaternion.slerpQuaternions(
             arm.rest[0],
@@ -239,6 +255,27 @@ export function createGengarKeeper(): GKData {
   const jaw = model.getObjectByName("Jaw")!;
   const mouth = new THREE.Object3D();
   jaw.add(mouth);
+  const meshes: THREE.Mesh[] = [];
+  const materials = new Map<THREE.Material, number>();
+  model.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    meshes.push(object);
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      materials.set(material, material.opacity);
+      material.transparent = true;
+    }
+  });
+  let shown = 1;
+  const show = (amount: number) => {
+    if (Math.abs(amount - shown) < 0.005) return;
+    shown = amount;
+    materials.forEach((opacity, material) => {
+      material.opacity = opacity * amount;
+    });
+    meshes.forEach((mesh) => {
+      mesh.castShadow = amount > 0.5;
+    });
+  };
   return {
     group,
     scale: 1.1,
@@ -248,7 +285,7 @@ export function createGengarKeeper(): GKData {
       mouth,
       attack: "psychic",
       destroyChance: 0.15,
-      animate(time, elapsed, _duration, targetY, targetX, action) {
+      animate(time, elapsed, duration, targetY, targetX, action) {
         const flying = action === "fly" && elapsed >= 0;
         const push = flying
           ? THREE.MathUtils.smoothstep(elapsed / 0.9, 0, 1)
@@ -262,6 +299,15 @@ export function createGengarKeeper(): GKData {
         group.rotation.z = flying
           ? -Math.sign(targetX) * push * 0.2 * settle
           : 0;
+        // A ghost: it drifts in and out of sight, vanishes during the run-up and reappears as it dives.
+        const waiting = elapsed <= -1;
+        show(
+          waiting
+            ? 0.15 + 0.85 * THREE.MathUtils.smoothstep(Math.sin(time * 1.3), -0.6, 0.3)
+            : elapsed < 0
+              ? 1 - THREE.MathUtils.smoothstep(elapsed, -0.5, -0.2)
+              : THREE.MathUtils.smoothstep(elapsed / duration, 0, 0.3),
+        );
       },
     },
   };

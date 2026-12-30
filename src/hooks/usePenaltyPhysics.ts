@@ -22,14 +22,16 @@ import {
   KEEPER_DIVE_REACH,
   HUMAN_DIVE_STRETCH,
   humanDiveStart,
+  humanDiveY,
   SHOT_GRAVITY,
   launchShot,
   keeperReaction,
   isInsideGoal,
   constrainScoredBall,
   getAimTargetX,
+  getAimTargetY,
 } from "../utils/shotSimulation";
-import { playCheer, playGroan, playKick } from "../utils/audio";
+import { playCheer, playChime, playGroan, playKick } from "../utils/audio";
 import { StadiumData } from "../utils/models";
 import {
   chooseCharizardAction,
@@ -39,6 +41,14 @@ import { createCharizardFire } from "../utils/charizardFire";
 import { createKeeperPushEffects } from "../utils/keeperPushEffects";
 import { playFireBreath } from "../utils/audio";
 import { createTVProfiler } from "../utils/tvProfiler";
+import { createShotReplay } from "../utils/shotReplay";
+import { findHitTarget, type TrainingTarget } from "../utils/trainingTargets";
+import type { ShotDetail } from "../utils/shotResult";
+
+const REPLAY_SPEED = 0.35;
+/** Replays run from just before the strike until shortly after the ball is stopped or in the net. */
+const REPLAY_LEAD = 0.18;
+const REPLAY_TAIL = 0.55;
 
 export interface PhysicsElements {
   tvMode?: boolean;
@@ -55,6 +65,7 @@ export interface PhysicsElements {
     time: number,
     entering: boolean,
     celebrating: boolean,
+    excited: boolean,
   ) => void;
   updateSurroundings?: (delta: number, active: boolean) => void;
   updateEntrance?: (delta: number) => boolean;
@@ -73,6 +84,10 @@ export interface PhysicsElements {
   fan?: import("../utils/humanPlayer").HumanPlayer;
   ringMat: THREE.MeshBasicMaterial;
   innerCircleMat: THREE.MeshBasicMaterial;
+  /** Shows the chosen height on the goal plane. */
+  aimMarker?: THREE.Object3D;
+  updateBallFire?: (delta: number, active: boolean) => void;
+  updateTargets?: (delta: number, targets: TrainingTarget[], hitId?: number) => void;
   stadiumData: StadiumData;
 }
 
@@ -115,7 +130,10 @@ export function usePenaltyPhysics(
       let fanState: "idle" | "celebrate" = "idle";
 
       // --- KHAI BÁO CÁC BIẾN VA CHẠM VẬT LÝ ---
-      let collidesWithKeeper = createKeeperCollision(elements.gkGroup);
+      const noCollision = Object.assign(() => false, { prepare() {} });
+      const keeperCollision = () =>
+        propsRef.current.keeperless ? noCollision : createKeeperCollision(elements.gkGroup);
+      let collidesWithKeeper: ReturnType<typeof createKeeperCollision> = keeperCollision();
       const contactPoint = new THREE.Vector3();
       const frameCollision = createKeeperCollision(elements.goalFrame);
       let shotElapsed = 0;
@@ -144,6 +162,17 @@ export function usePenaltyPhysics(
       let keeperType = propsRef.current.gkType;
       let lastCrowdUpdate = -Infinity;
       let resolved = false;
+      let resolvedAt = 0;
+      let saved = false;
+      let hitTargetId: number | undefined;
+      const replay = createShotReplay();
+      let recording = false;
+      let replayTime: number | null = null;
+      let replayEnded = false;
+      const gameCamera = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+      const reducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       let goalScored = false;
       let charizardAction: CharizardAction | null = null;
       let ballBurned = false;
@@ -161,11 +190,14 @@ export function usePenaltyPhysics(
       if (pushEffects) elements.scene.add(pushEffects.group);
       const resolve = (
         outcome: import("../utils/penaltyPhysics").ShotOutcome,
+        detail: ShotDetail = {},
       ) => {
         if (resolved) return;
         resolved = true;
+        resolvedAt = shotElapsed;
+        saved = outcome === "save" || outcome === "burn";
         goalScored = outcome === "goal";
-        propsRef.current.onShotResolved?.(outcome);
+        propsRef.current.onShotResolved?.(outcome, detail);
       };
 
       const phaseIsGoal = () =>
@@ -204,7 +236,7 @@ export function usePenaltyPhysics(
         const entering =
           elements.updateEntrance?.(frozen ? 0 : elapsed) ?? false;
         elements.updateSurroundings?.(frozen ? 0 : elapsed, entering);
-        elements.updateAmbience?.(time, entering, phaseIsGoal());
+        elements.updateAmbience?.(time, entering, phaseIsGoal(), propsRef.current.onFire ?? false);
 
         // Replace only the keeper; preserve the renderer, pitch, stadium and textures.
         if (propsRef.current.gkType !== keeperType) {
@@ -222,7 +254,7 @@ export function usePenaltyPhysics(
           elements.gkData.group.scale.setScalar(elements.gkData.scale);
           elements.gkGroup.position.set(0, 0, -3.9);
           elements.gkGroup.add(elements.gkData.group);
-          collidesWithKeeper = createKeeperCollision(elements.gkGroup);
+          collidesWithKeeper = keeperCollision();
         }
         const { phase, ballTarget, gkTargetX, jerseyColor } = propsRef.current;
         const {
@@ -259,13 +291,67 @@ export function usePenaltyPhysics(
           kicker.setKit(targetHex, targetName);
         }
 
+        if (phase === "replay") {
+          if (replayTime === null) {
+            replayTime = Math.max(replay.start, KICK_CONTACT_TIME - REPLAY_LEAD);
+            replayEnded = false;
+            gameCamera.position.copy(camera.position);
+            gameCamera.quaternion.copy(camera.quaternion);
+          }
+          const last = Math.min(replay.end, resolvedAt + REPLAY_TAIL);
+          const progress = THREE.MathUtils.clamp(
+            (replayTime - replay.start) / Math.max(0.01, last - replay.start),
+            0,
+            1,
+          );
+          // Behind the net, drifting across from the side the ball is heading for.
+          const side = Math.sign(ballTarget[0]) || 1;
+          camera.position.set(
+            side * (reducedMotion ? 1.2 : 2.4 - progress * 1.8),
+            1.9,
+            GOAL.z - GOAL.depth - 2.6,
+          );
+          camera.lookAt(ballTarget[0] * 0.55, 1.05, GOAL.z + 1);
+          const frame = replay.apply(replayTime);
+          if (frame) ballGroup.visible = frame.ballVisible;
+          elements.updateNet?.(frame?.net ?? 0);
+          elements.updateContactShadows?.(gkData);
+          elements.updateBallFire?.(delta * REPLAY_SPEED, propsRef.current.onFire ?? false);
+          profiler?.beforeRender();
+          renderer.render(scene, camera);
+          profiler?.end("replay");
+          replayTime += delta * REPLAY_SPEED;
+          if (replayTime >= last && !replayEnded) {
+            replayEnded = true;
+            propsRef.current.onReplayEnd?.();
+          }
+          return;
+        }
+        if (replayTime !== null) {
+          replayTime = null;
+          camera.position.copy(gameCamera.position);
+          camera.quaternion.copy(gameCamera.quaternion);
+        }
+
         // NHỊP 1: Định hướng
         aimArrowGroup.visible =
-          !entering && !propsRef.current.introActive && phase === "aiming";
+          !entering &&
+          !propsRef.current.introActive &&
+          (phase === "aiming" || phase === "height");
         aimArrowGroup.rotation.y = Math.atan2(
           -getAimTargetX(aimValue),
           2 - GOAL.z,
         );
+
+        // The spot stays visible while timing the strike, as a reminder of where the shot is going.
+        if (elements.aimMarker) {
+          elements.aimMarker.visible = !entering && (phase === "height" || phase === "timing");
+          elements.aimMarker.position.set(
+            getAimTargetX(aimValue),
+            getAimTargetY(propsRef.current.controlsRef?.current.heightValue ?? 0.5),
+            GOAL.z,
+          );
+        }
 
         // NHỊP 2: Vòng canh nhịp 3D
         timingRingGroup.visible = !entering && phase === "timing";
@@ -287,7 +373,7 @@ export function usePenaltyPhysics(
         if (shooting) {
           if (
             gkData.pokemon &&
-            !gkData.pokemon.stationary &&
+            !gkData.pokemon.passive &&
             !charizardAction
           ) {
             charizardAction =
@@ -298,7 +384,7 @@ export function usePenaltyPhysics(
                   : "fly";
           }
           shotElapsed += delta;
-          animateKicker(kicker, pGroup, shotElapsed, ballTarget[0], delta);
+          animateKicker(kicker, pGroup, shotElapsed, ballTarget[0], delta, phaseIsGoal());
           if (!state.ballStartKick && shotElapsed >= KICK_CONTACT_TIME) {
             state.ballStartKick = true;
             launchShot(
@@ -318,6 +404,9 @@ export function usePenaltyPhysics(
           state.ballStartKick = false;
           state.hasBounced = false;
           resolved = false;
+          saved = false;
+          recording = false;
+          hitTargetId = undefined;
           goalScored = false;
           charizardAction = null;
           ballBurned = false;
@@ -351,8 +440,9 @@ export function usePenaltyPhysics(
             0,
             1,
           );
+          const moves = charizardAction === "fly" || gkData.pokemon.passive;
           gkGroup.position.x =
-            charizardAction === "fly"
+            moves
               ? diveX * THREE.MathUtils.smoothstep(progress, 0, 1)
               : 0;
           gkData.pokemon.animate(
@@ -364,19 +454,25 @@ export function usePenaltyPhysics(
               : -1,
             divePose.duration,
             diveY,
-            charizardAction === "fly" ? diveX : ballTarget[0],
+            moves ? diveX : ballTarget[0],
             charizardAction,
           );
+          // Hop for joy once the save is made.
+          const sinceSave = saved ? shotElapsed - resolvedAt - 0.9 : -1;
+          gkGroup.position.y = sinceSave > 0 ? Math.abs(Math.sin(sinceSave * 7)) * 0.35 : 0;
         } else if (gkData.custom) {
           gkGroup.position.x = 0; // lateral motion is baked into the dive keyframes
           const sinceStart =
             shotElapsed -
             KICK_CONTACT_TIME -
             humanDiveStart(reaction, propsRef.current.shotSpeed ?? 19);
-          if (shooting && sinceStart >= 0) {
+          if (saved && shotElapsed - resolvedAt > 0.7) {
+            gkData.custom.celebrate();
+            gkData.custom.update(delta);
+          } else if (shooting && sinceStart >= 0) {
             gkData.custom.setDive({
               x: gkTargetX ?? 0,
-              y: THREE.MathUtils.clamp(ballTarget[1], 0.15, 2.2),
+              y: humanDiveY(gkTargetX ?? 0, ballTarget[1]),
               stretch: HUMAN_DIVE_STRETCH,
             });
             // Start mid-frame so the dive does not depend on the frame rate.
@@ -440,7 +536,7 @@ export function usePenaltyPhysics(
                   20,
                 );
                 pushEffects?.deflect(ballGroup.position);
-                resolve("save");
+                resolve("save", { attack });
                 playGroan();
               } else {
                 // Consume the ball before goal-line/collision resolution; this shot can only be a save.
@@ -449,7 +545,7 @@ export function usePenaltyPhysics(
                 state.hasBounced = true;
                 state.reboundVel.set(0, 0, 0);
                 fire?.destroyBall(ballGroup.position);
-                resolve("burn");
+                resolve("burn", { attack: attack ?? "fire" });
                 playGroan();
                 break;
               }
@@ -550,8 +646,16 @@ export function usePenaltyPhysics(
                       BALL_RADIUS,
                     )
                   ) {
-                    resolve("goal");
-                    playCheer();
+                    const { targets, onFire } = propsRef.current;
+                    if (targets) {
+                      hitTargetId = findHitTarget(
+                        targets,
+                        ballGroup.position.x,
+                        ballGroup.position.y,
+                      )?.id;
+                      if (hitTargetId !== undefined) playChime();
+                    } else playCheer(onFire ? 1.7 : 1);
+                    resolve("goal", { targetId: hitTargetId });
                     state.reboundVel.multiplyScalar(0.65);
                   } else {
                     resolve(hitFrame ?? "miss");
@@ -626,6 +730,21 @@ export function usePenaltyPhysics(
           state.netBulgeTime = Math.max(0, state.netBulgeTime - delta);
         elements.updateNet?.(state.netBulgeTime / 0.25);
         elements.updateContactShadows?.(elements.gkData);
+        elements.updateBallFire?.(delta, !entering && (propsRef.current.onFire ?? false));
+        if (propsRef.current.targets)
+          elements.updateTargets?.(delta, propsRef.current.targets, hitTargetId);
+
+        if (shooting && shotElapsed >= KICK_CONTACT_TIME - REPLAY_LEAD - 0.1) {
+          if (!recording) {
+            recording = true;
+            replay.begin([ballGroup, pGroup, gkGroup]);
+          }
+          if (!resolved || shotElapsed <= resolvedAt + REPLAY_TAIL + 0.1)
+            replay.record(shotElapsed, {
+              ballVisible: ballGroup.visible,
+              net: state.netBulgeTime / 0.25,
+            });
+        }
 
         // Reduce background uploads further on TV while keeping gameplay at the render rate.
         if (
@@ -635,7 +754,7 @@ export function usePenaltyPhysics(
           lastCrowdUpdate = time;
           elements.stadiumData.updateCrowd?.(
             time,
-            phase === "result" && goalScored,
+            phaseIsGoal() || (propsRef.current.onFire ?? false),
           );
         }
 

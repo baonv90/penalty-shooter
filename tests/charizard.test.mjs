@@ -16,7 +16,7 @@ const bundle = await build({
     build.onResolve({ filter: /\/charizardFire$/ }, () => ({ path: 'fire', namespace: 'test' }));
     build.onLoad({ filter: /.*/, namespace: 'test' }, args => ({ contents: {
       react: 'export const useRef = current => ({ current }); export const useCallback = fn => fn;',
-      audio: 'export const playCheer = () => {}; export const playGroan = () => {}; export const playKick = () => {}; export const playFireBreath = () => {};',
+      audio: 'export const playCheer = () => {}; export const playChime = () => {}; export const playGroan = () => {}; export const playKick = () => {}; export const playFireBreath = () => {};',
       kicker: 'export const KICK_CONTACT_TIME = .72; export const animateKicker = () => {};',
       fire: `import * as THREE from 'three'; export const createCharizardFire = () => ({ group:new THREE.Group(), light:new THREE.PointLight(), reset(){}, update(){}, destroyBall(position){ globalThis.burnedPosition = position.clone(); } });`,
     }[args.path] }));

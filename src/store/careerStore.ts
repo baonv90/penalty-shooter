@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { ShotResult } from "./gameStore";
+import { withStreakBonus } from "../utils/streak";
 import {
   CAREER_INITIAL_LIVES,
   TOTAL_RANKS,
@@ -23,6 +24,8 @@ interface CareerState {
   playerName: string;
   rank: number;
   lives: number;
+  /** Goals in a row, carried from round to round. */
+  streak: number;
   score: number;
   roundScore: number; // escrow — only committed to score if round passes
   roundShots: ShotResult[];
@@ -58,6 +61,7 @@ export const useCareerStore = create<CareerState>((set, get) => ({
   playerName: "Player",
   rank: 1,
   lives: CAREER_INITIAL_LIVES,
+  streak: 0,
   score: 0,
   roundScore: 0,
   roundShots: [],
@@ -71,6 +75,7 @@ export const useCareerStore = create<CareerState>((set, get) => ({
       playerName: name,
       rank: 1,
       lives: CAREER_INITIAL_LIVES,
+      streak: 0,
       score: 0,
       roundScore: 0,
       roundShots: [],
@@ -82,7 +87,8 @@ export const useCareerStore = create<CareerState>((set, get) => ({
     set((state) => {
       const cfg = getRankConfig(state.rank);
       const newShots = [...state.roundShots, result];
-      const newRoundScore = state.roundScore + (result === "goal" ? calcGoalScore(state.rank, quality) : 0);
+      const newRoundScore = state.roundScore + (result === "goal" ? withStreakBonus(calcGoalScore(state.rank, quality), state.streak) : 0);
+      const streak = result === "goal" ? state.streak + 1 : 0;
 
       const goals = newShots.filter((s) => s === "goal").length;
       const shotsLeft = cfg.shotsPerRound - newShots.length;
@@ -91,7 +97,7 @@ export const useCareerStore = create<CareerState>((set, get) => ({
 
       // Still playable — not yet complete and target still reachable
       if (!roundComplete && !unreachable) {
-        return { roundShots: newShots, roundScore: newRoundScore };
+        return { roundShots: newShots, roundScore: newRoundScore, streak };
       }
 
       // Round over — evaluate
@@ -131,6 +137,7 @@ export const useCareerStore = create<CareerState>((set, get) => ({
 
       return {
         roundShots: newShots,
+        streak,
         roundScore: passed ? 0 : 0, // reset either way; committed on pass, discarded on fail
         score: newScore,
         lives: newLives,

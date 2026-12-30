@@ -189,13 +189,13 @@ export default function Settings() {
                       type: "psyduck",
                       icon: "🦆",
                       label: "Psyduck",
-                      trait: "Always standing",
+                      trait: "Freezes or panics",
                     },
                     {
                       type: "gengar",
                       icon: "👻",
                       label: "Gengar",
-                      trait: "Huge · Corners only",
+                      trait: "Huge · Vanishes",
                     },
                   ] as const
                 ).map(({ type, icon, label, trait }) => (

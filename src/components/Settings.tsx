@@ -10,6 +10,8 @@ import {
 import { initAudio } from "../utils/audio";
 import { detectTV, type RenderPreset } from "../utils/tvPreset";
 import StadiumPicker from "./StadiumPicker";
+import { REWARDS } from "../constants/rewards";
+import { isUnlocked, useRewardStore } from "../store/rewardStore";
 
 export default function Settings() {
   const {
@@ -24,6 +26,13 @@ export default function Settings() {
     setGKType,
     setGraphicsMode, renderPreset, setRenderPreset, tvDiagnostics, setTVDiagnostics,
   } = useGameStore();
+
+  const beaten = useRewardStore((state) => state.beaten);
+  const unlocked = REWARDS.filter((reward) => isUnlocked(reward, beaten));
+  const colors = [
+    ...AVAILABLE_COLORS.map((id) => ({ id, name: id.replace("bg-", "").replace(/-\d+$/, "") })),
+    ...unlocked.filter((reward) => reward.kind === "kit"),
+  ];
 
   const [diff, setDiff] = useState<Difficulty>(difficulty);
   const [ball, setBall] = useState<BallType>(ballType);
@@ -77,6 +86,9 @@ export default function Settings() {
             <option value="standard">Standard (black & white)</option>
             <option value="classic">Classic (brown leather)</option>
             <option value="modern">Modern (neon)</option>
+            {unlocked.filter((reward) => reward.kind === "ball").map((reward) => (
+              <option key={reward.id} value={reward.id}>{reward.name}</option>
+            ))}
           </select>
         </div>
       </div>
@@ -125,10 +137,10 @@ export default function Settings() {
               placeholder={`Player ${playerId + 1}`}
             />
             <div className="flex gap-2 flex-wrap justify-center">
-              {AVAILABLE_COLORS.map((c) => (
+              {colors.map(({ id: c, name }) => (
                 <button
                   type="button"
-                  aria-label={`Jersey color ${c.replace("bg-", "").replace(/-\d+$/, "")} for player ${playerId + 1}`}
+                  aria-label={`Jersey color ${name} for player ${playerId + 1}`}
                   aria-pressed={players[playerId].jerseyColor === c}
                   key={c}
                   onClick={() => setPlayerColor(playerId, c)}

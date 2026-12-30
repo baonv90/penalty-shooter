@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import type { ShotResult } from "./gameStore";
 import { withStreakBonus } from "../utils/streak";
+import { useRewardStore } from "./rewardStore";
+import type { Reward } from "../constants/rewards";
 import {
   CAREER_INITIAL_LIVES,
   TOTAL_RANKS,
@@ -30,6 +32,8 @@ interface CareerState {
   roundScore: number; // escrow — only committed to score if round passes
   roundShots: ShotResult[];
   roundPhase: RoundPhase;
+  /** Unlocked by the round that just ended. */
+  newReward?: Reward;
   roundKey: number;
   leaderboard: LeaderboardEntry[];
 
@@ -136,6 +140,7 @@ export const useCareerStore = create<CareerState>((set, get) => ({
       }
 
       return {
+        newReward: passed ? useRewardStore.getState().beatRank(state.rank) : undefined,
         roundShots: newShots,
         streak,
         roundScore: passed ? 0 : 0, // reset either way; committed on pass, discarded on fail

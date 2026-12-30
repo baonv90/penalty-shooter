@@ -274,3 +274,36 @@ button:focus-visible { outline: 2px solid #9df4ce; outline-offset: 5px; }
   .training-hud > div { min-width: 78px; padding: 6px 10px; }
   .training-hint { bottom: 74px; }
 }
+
+/* Solo League rewards */
+.reward-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-gap: 12px; margin: 0; padding: 0; list-style: none; }
+.reward-card { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 10px; border: 1px solid #38505d; border-radius: 14px; background: #162a37; text-align: center; }
+.reward-card.is-locked .reward-preview { filter: grayscale(1) brightness(.55); }
+.reward-preview { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 76px; height: 72px; }
+.reward-ball { position: relative; display: block; width: 62px; height: 62px; overflow: hidden; border-radius: 50%; }
+/* Centres one of the four repeats, as seen on the front of the real ball. */
+.reward-ball canvas { position: absolute; top: -12px; left: -34px; width: 174px; height: 87px; }
+.reward-ball::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 50%; background: radial-gradient(circle at 35% 28%, rgba(255,255,255,.45), rgba(255,255,255,0) 38%, rgba(0,0,0,.45) 100%); }
+.reward-kit { width: 64px; height: 72px; }
+.reward-icon { font-size: 50px; line-height: 1; }
+.reward-kind { margin-top: 8px; color: #9fd6bd; font-size: 12px; font-weight: 600; }
+.reward-name { margin-top: 2px; color: #f1f5f3; font-size: 16px; font-weight: 800; }
+.reward-locked { display: flex; align-items: center; justify-content: center; min-height: 40px; margin-top: 10px; color: #b4c4ce; font-size: 13px; }
+.reward-locked svg { flex: 0 0 auto; margin-right: 6px; }
+.reward-actions { display: flex; width: 100%; margin-top: 10px; }
+.reward-use { flex: 1 1 0; min-width: 0; min-height: 40px; margin: 0 3px; padding: 6px 8px; overflow: hidden; border: 1px solid #5b7683; border-radius: 10px; background: #0f1f29; color: #f1f5f3; font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.reward-use:hover { background: #24404f; }
+.reward-use[aria-pressed="true"] { border-color: #b6f3cd; background: #b6f3cd; color: #132b2a; }
+.reward-use:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.new-reward { display: flex; align-items: center; padding: 10px 18px 10px 10px; border: 1px solid #facc15; border-radius: 16px; background: #14232e; text-align: left; }
+.new-reward-text { display: flex; flex-direction: column; margin: 0 20px 0 10px; }
+.new-reward .reward-kind { margin-top: 0; color: #fde047; font-size: 14px; }
+.new-reward .reward-name { font-size: 22px; }
+.new-reward .reward-use { flex: 0 0 auto; min-width: 84px; font-size: 16px; }
+@media (max-height: 760px) { .home-modal-backdrop { padding-top: 12px; padding-bottom: 12px; } }
+@media (max-height: 480px) { .rank-up-with-reward { display: none; } .home-stadium-button > span, .home-stadium-button > svg:last-child { display: none; } }
+@media (max-width: 640px) {
+  .reward-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-gap: 10px; }
+  .new-reward-text { margin: 0 10px 0 6px; }
+  .new-reward .reward-name { font-size: 18px; }
+}

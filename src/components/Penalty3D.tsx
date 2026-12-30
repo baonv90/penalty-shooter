@@ -33,6 +33,7 @@ import { preloadCharizardAssets } from "../utils/charizardAssets";
 import { isTVMode, sizeRenderer } from "../utils/tvPreset";
 import { optimizeStaticScene } from "../utils/optimizeStaticScene";
 import type { createTVProfiler } from "../utils/tvProfiler";
+import { drawRewardBall, getKit, isRewardBall, REWARD_BALLS, type RewardBall } from "../constants/rewards";
 import { getStadium, type StadiumId } from "../constants/stadiums";
 import type { ShotControls, ShotPhase } from "../hooks/useShotCycle";
 import type { ShotDetail } from "../utils/shotResult";
@@ -68,11 +69,25 @@ export interface Penalty3DProps {
   stadiumId?: StadiumId;
 }
 
-const BALL_STYLES: Record<BallType, THREE.MeshStandardMaterialParameters> = {
+const BALL_STYLES: Record<Exclude<BallType, RewardBall>, THREE.MeshStandardMaterialParameters> = {
   standard: { color: 0xffffff },
   classic: { color: 0x9a5a2b },
   modern: { color: 0x39ff14, emissive: 0x39ff14, emissiveIntensity: 0.25 },
 };
+
+function createRewardBallMaterial(ball: RewardBall) {
+  const canvas = document.createElement("canvas");
+  drawRewardBall(canvas, ball);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const { glow } = REWARD_BALLS[ball];
+  return new THREE.MeshStandardMaterial({
+    map,
+    roughness: 0.4,
+    metalness: 0.1,
+    ...(glow && { emissive: glow.color, emissiveIntensity: glow.intensity }),
+  });
+}
 
 export default function Penalty3D(props: Penalty3DProps) {
   const { players, gkType, stadiumId: venue } = props;
@@ -281,26 +296,21 @@ export default function Penalty3D(props: Penalty3DProps) {
       scene.add(goalGroup);
 
       // 5. QUẢ BÓNG
-      // Khởi tạo TextureLoader
-      const textureLoader = new THREE.TextureLoader();
-      const ballTexture = textureLoader.load(
-        "/assets/ball2.jpg",
-        undefined,
-        undefined,
-        () => {
+      const createBallMaterial = () => {
+        if (isRewardBall(ballType)) return createRewardBallMaterial(ballType);
+        const material = new THREE.MeshStandardMaterial({
+          ...BALL_STYLES[ballType],
+          roughness: 0.4, // Bóng hơi nhám nhẹ giống da thật
+          metalness: 0.1,
+        });
+        material.map = new THREE.TextureLoader().load("/assets/ball2.jpg", undefined, undefined, () => {
           // An unloaded texture renders black; fall back to the plain ball colour.
-          ballMat.map = null;
-          ballMat.needsUpdate = true;
-        },
-      );
-
-      // Tạo vật liệu với texture
-      const ballMat = new THREE.MeshStandardMaterial({
-        map: ballTexture,
-        ...BALL_STYLES[ballType],
-        roughness: 0.4, // Bóng hơi nhám nhẹ giống da thật
-        metalness: 0.1,
-      });
+          material.map = null;
+          material.needsUpdate = true;
+        });
+        return material;
+      };
+      const ballMat = createBallMaterial();
 
       const ballCore = new THREE.Mesh(
         new THREE.SphereGeometry(BALL_RADIUS, 32, 32),
@@ -321,9 +331,8 @@ export default function Penalty3D(props: Penalty3DProps) {
       if (trainingTargets) scene.add(trainingTargets.group);
 
       // 6. CẦU THỦ VÀ THỦ MÔN
-      const currentJerseyHex = getHexColor(propsRef.current.jerseyColor);
       const shooterPlayer = createKickerPlayer(
-        currentJerseyHex,
+        getKit(propsRef.current.jerseyColor ?? "", getHexColor(propsRef.current.jerseyColor)),
         propsRef.current.players[propsRef.current.turn ?? 0]?.name ?? "PLAYER",
         10,
       );

@@ -12,6 +12,13 @@ export function getHexColor(tailwindClass?: string): number {
       return 0xffffff;
     case "bg-green-500":
       return 0x22c55e;
+    // Solo League reward kits
+    case "bg-teal-500":
+      return 0x14b8a6;
+    case "bg-orange-500":
+      return 0xf97316;
+    case "bg-yellow-600":
+      return 0xca8a04;
     default:
       return 0xdc2626;
   }

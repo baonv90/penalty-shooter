@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import Penalty3D from "./Penalty3D";
+import { NewReward } from "./Rewards";
 import { ReplayBadge, ShotResultText, StreakBadge, WaterSplash } from "./ShotOverlays";
 import { useShotCycle } from "../hooks/useShotCycle";
 import { isBigSave, resultLabel, toShotResult } from "../utils/shotResult";
@@ -13,13 +14,14 @@ import {
   calcRoundBonus,
 } from "../constants/careerConfig";
 import type { Player } from "../store/gameStore";
-import { AVAILABLE_COLORS } from "../store/gameStore";
+import { AVAILABLE_COLORS, useGameStore } from "../store/gameStore";
 
 export default function CareerBoard3D() {
   const {
     rank,
     lives,
     streak,
+    newReward,
     score,
     roundScore,
     roundShots,
@@ -31,19 +33,22 @@ export default function CareerBoard3D() {
   } = useCareerStore();
 
   const cfg = getRankConfig(rank);
+  // Play in Player 1's look, so rewards can be worn here too.
+  const { jerseyColor, celebration } = useGameStore((state) => state.players[0]);
 
   const mockPlayers: Player[] = [
     {
       id: 1,
       name: playerName,
-      jerseyColor: AVAILABLE_COLORS[1],
+      jerseyColor,
+      celebration,
       shots: [],
       gkType: "human",
     },
     {
       id: 2,
       name: cfg.label,
-      jerseyColor: AVAILABLE_COLORS[0],
+      jerseyColor: AVAILABLE_COLORS.find((color) => color !== jerseyColor)!,
       shots: [],
       gkType: cfg.gkType,
     },
@@ -102,7 +107,8 @@ export default function CareerBoard3D() {
       setCountdown(null);
       return;
     }
-    let n = 3;
+    // Leave time to look at a new reward and put it on.
+    let n = newReward ? 8 : 3;
     setCountdown(n);
     const tick = setInterval(() => {
       n -= 1;
@@ -115,7 +121,7 @@ export default function CareerBoard3D() {
       setCountdown(n);
     }, 800);
     return () => clearInterval(tick);
-  }, [roundPhase, continueAfterRound]);
+  }, [roundPhase, continueAfterRound, newReward]);
 
   const goals = roundShots.filter((s) => s === "goal").length;
   const passed = goals >= cfg.requiredGoals;
@@ -229,7 +235,7 @@ export default function CareerBoard3D() {
       <div className="w-full h-full min-h-0 relative overflow-hidden rounded-xl border border-slate-800 bg-slate-900 flex items-center justify-center">
         <Penalty3D
           {...sceneProps}
-          jerseyColor={AVAILABLE_COLORS[1]}
+          jerseyColor={jerseyColor}
           players={mockPlayers}
           gkType={cfg.gkType}
           onFire={isOnFire(streak)}
@@ -303,6 +309,7 @@ export default function CareerBoard3D() {
               <p className="text-3xl font-black text-yellow-300 tabular-nums">
                 {score.toLocaleString()} pts
               </p>
+              {newReward && <NewReward reward={newReward} />}
               <button
                 type="button"
                 onClick={exitCareer}
@@ -345,7 +352,7 @@ export default function CareerBoard3D() {
                   <h2 className="text-4xl sm:text-5xl font-black text-green-400 text-center uppercase tracking-wider drop-shadow-[0_0_20px_rgba(34,197,94,0.5)]">
                     RANK UP
                   </h2>
-                  <div className="flex items-center gap-4 sm:gap-6">
+                  <div className={`flex items-center gap-4 sm:gap-6 ${newReward ? "rank-up-with-reward" : ""}`}>
                     <span className="career-rank-badge opacity-50">
                       {cfg.badge}
                     </span>
@@ -375,6 +382,7 @@ export default function CareerBoard3D() {
                   <p className="text-3xl sm:text-4xl font-black text-yellow-300 tabular-nums">
                     {score.toLocaleString()}
                   </p>
+                  {newReward && <NewReward reward={newReward} />}
                 </>
               ) : (
                 <>
@@ -406,7 +414,12 @@ export default function CareerBoard3D() {
                   </p>
                 </>
               )}
-              {countdown !== null && (
+              {countdown !== null && newReward && (
+                <p className="text-lg font-black text-slate-300 tabular-nums">
+                  Next round in {countdown}
+                </p>
+              )}
+              {countdown !== null && !newReward && (
                 <div className="flex flex-col items-center gap-1 mt-3">
                   <span className="text-[11px] font-black tracking-[0.3em] text-slate-400 uppercase">
                     {passed ? "Next round in" : "Retry in"}

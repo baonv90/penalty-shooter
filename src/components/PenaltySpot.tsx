@@ -1,3 +1,4 @@
+import { isRewardBall, REWARD_BALLS } from "../constants/rewards";
 import { useState, useEffect, useRef } from "react";
 import { motion, useMotionValue, animate, useTransform } from "framer-motion";
 import { useGameStore } from "../store/gameStore";
@@ -222,6 +223,7 @@ export default function PenaltySpot() {
   };
 
   const getBallStyle = () => {
+    if (isRewardBall(ballType)) return { background: REWARD_BALLS[ballType].color };
     if (ballType === "classic")
       return {
         background:

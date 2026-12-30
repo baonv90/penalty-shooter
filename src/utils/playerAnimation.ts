@@ -1,5 +1,12 @@
 import * as THREE from "three";
 import type { HumanPlayer } from "./humanPlayer";
+import type { Celebration, Kit } from "../constants/rewards";
+
+const CELEBRATIONS: Record<Celebration, string> = {
+  jump: "celebrate",
+  pump: "celebratePump",
+  flip: "celebrateFlip",
+};
 
 export const KICK_CONTACT_TIME = 0.72;
 // The kick animation fires its 'strike' event at t=0.42 of a 1.1s clip,
@@ -12,7 +19,7 @@ export interface KickerCharacter {
   player: HumanPlayer;
   object: THREE.Group;
   state: { current: string | null };
-  setKit: (hex: number, name: string) => void;
+  setKit: (kit: Kit, name: string) => void;
   update: (dt: number) => void;
 }
 
@@ -22,9 +29,8 @@ export function createKickerCharacter(player: HumanPlayer): KickerCharacter {
     player,
     object: player.object as unknown as THREE.Group,
     state,
-    setKit(hex: number, name: string) {
-      const color = "#" + hex.toString(16).padStart(6, "0");
-      player.setConfig({ jersey: color, socks: color, name: name.toUpperCase().slice(0, 12) });
+    setKit(kit: Kit, name: string) {
+      player.setConfig({ ...kit, name: name.toUpperCase().slice(0, 12) });
     },
     update(dt: number) {
       player.update(dt);
@@ -39,7 +45,8 @@ function play(kicker: KickerCharacter, name: string, opts?: Record<string, unkno
 }
 
 /** Drive the kicker's position, facing, and animation state from the shot clock. */
-export function animateKicker(kicker: KickerCharacter, root: THREE.Group, elapsed: number, targetX: number, dt: number, celebrating = false) {
+export function animateKicker(kicker: KickerCharacter, root: THREE.Group, elapsed: number, targetX: number, dt: number, celebration: Celebration | null = null) {
+  const afterKick = celebration ? CELEBRATIONS[celebration] : "idle";
   kicker.update(dt);
 
   if (elapsed < 0) {
@@ -61,8 +68,8 @@ export function animateKicker(kicker: KickerCharacter, root: THREE.Group, elapse
   if (elapsed < KICK_START) {
     play(kicker, "run");
   } else if (elapsed < KICK_START + 1.1) {
-    play(kicker, "kick", { then: celebrating ? "celebrate" : "idle" });
+    play(kicker, "kick", { then: afterKick });
   } else {
-    play(kicker, celebrating ? "celebrate" : "idle");
+    play(kicker, afterKick);
   }
 }

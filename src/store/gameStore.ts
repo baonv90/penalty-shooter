@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { savedRenderPreset, saveRenderPreset, type RenderPreset } from "../utils/tvPreset";
 import { StadiumId } from "../constants/stadiums";
+import type { Celebration, RewardBall } from "../constants/rewards";
 
 export type ShotResult = "goal" | "miss" | "post";
 export type Player = {
@@ -8,10 +9,12 @@ export type Player = {
   name: string;
   jerseyColor: string;
   gkType: GKType;
+  /** Goal celebration; a jump unless a reward is in use. */
+  celebration?: Celebration;
   shots: ShotResult[];
 };
 export type Difficulty = "easy" | "medium" | "hard";
-export type BallType = "standard" | "classic" | "modern";
+export type BallType = "standard" | "classic" | "modern" | RewardBall;
 export type ShootMethod = "button" | "voice";
 export type GKType = "human" | "pidgey" | "gyarados" | "charizard" | "pikachu" | "mewtwo" | "psyduck" | "gengar";
 export const AVAILABLE_COLORS = [
@@ -44,6 +47,8 @@ interface GameState {
   ) => void;
   startGame: () => void;
   setPlayerColor: (playerIndex: number, color: string) => void;
+  setCelebration: (playerIndex: number, celebration: Celebration) => void;
+  setBallType: (ballType: BallType) => void;
   setPlayerName: (playerIndex: number, name: string) => void;
   setGKType: (playerIndex: number, type: GKType) => void;
   resetGame: () => void;
@@ -146,7 +151,7 @@ export const useGameStore = create<GameState>((set) => ({
   // Thêm logic này vào function setPlayerColor trong store của bạn
   setPlayerColor: (playerIndex: number, color: string) =>
     set((state) => {
-      const newPlayers = [...state.players];
+      const newPlayers = state.players.map((player) => ({ ...player }));
       const opponentIndex = playerIndex === 0 ? 1 : 0;
 
       newPlayers[playerIndex].jerseyColor = color;
@@ -160,6 +165,12 @@ export const useGameStore = create<GameState>((set) => ({
 
       return { players: newPlayers };
     }),
+
+  setCelebration: (playerIndex, celebration) =>
+    set((state) => ({
+      players: state.players.map((player, i) => (i === playerIndex ? { ...player, celebration } : player)),
+    })),
+  setBallType: (ballType) => set({ ballType }),
 
   setPlayerName: (playerIndex: number, name: string) =>
     set((state) => {

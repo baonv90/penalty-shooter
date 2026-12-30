@@ -40,6 +40,7 @@ import {
 import { createCharizardFire } from "../utils/charizardFire";
 import { createKeeperPushEffects } from "../utils/keeperPushEffects";
 import { playFireBreath } from "../utils/audio";
+import { getKit } from "../constants/rewards";
 import { createTVProfiler } from "../utils/tvProfiler";
 import { createShotReplay } from "../utils/shotReplay";
 import { findHitTarget, type TrainingTarget } from "../utils/trainingTargets";
@@ -288,7 +289,7 @@ export function usePenaltyPhysics(
         ) {
           state.currentJerseyHex = targetHex;
           state.currentName = targetName;
-          kicker.setKit(targetHex, targetName);
+          kicker.setKit(getKit(jerseyColor ?? "", targetHex), targetName);
         }
 
         if (phase === "replay") {
@@ -384,7 +385,8 @@ export function usePenaltyPhysics(
                   : "fly";
           }
           shotElapsed += delta;
-          animateKicker(kicker, pGroup, shotElapsed, ballTarget[0], delta, phaseIsGoal());
+          animateKicker(kicker, pGroup, shotElapsed, ballTarget[0], delta,
+            phaseIsGoal() ? propsRef.current.players[propsRef.current.turn ?? 0]?.celebration ?? "jump" : null);
           if (!state.ballStartKick && shotElapsed >= KICK_CONTACT_TIME) {
             state.ballStartKick = true;
             launchShot(

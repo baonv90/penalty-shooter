@@ -50,6 +50,8 @@ React + Three.js penalty shootout game. Zustand manages global state; Three.js s
 | `src/components/GameBoard3D.tsx` | Two-player match |
 | `src/components/TrainingBoard3D.tsx` | Target practice; rules in `src/utils/trainingTargets.ts` |
 | `src/utils/shotReplay.ts` | Records poses during a shot and plays them back |
+| `src/constants/rewards.ts` | Solo League rewards: one ball, kit or celebration per rank |
+| `src/store/rewardStore.ts` | Which rewards are unlocked, and the saved look of both players |
 | `src/utils/streak.ts` | Goal streak rules (burning ball, bonus points) |
 | `src/components/Penalty3D.tsx` | Three.js scene owner |
 | `src/hooks/usePenaltyPhysics.ts` | Physics loop |

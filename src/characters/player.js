@@ -9,7 +9,7 @@
 //   // every frame: player.update(deltaSeconds)
 //   player.setConfig({ hairStyle: 'long', jersey: '#ffffff' });   // rebuilds the look, keeps the animation
 //
-// Animations: idle · run · kick · celebrate · keeperReady (plus dive(), built per target)
+// Animations: idle · run · kick · celebrate · celebratePump · celebrateFlip · keeperReady (plus dive(), built per target)
 // Events:     kick → 'strike' (foot meets ball)
 // Units: about 1.6 tall at height = 1 (multiply with `height`, e.g. 1.12 ≈ 1.8 m if 1 unit = 1 m).
 // Facing: +Z. The player's own left is +X.
@@ -214,6 +214,11 @@ const KICK_KEYS = [
 
 const CROUCH = pose({ y: -0.08, spine: [0.25, 0, 0], head: [-0.15, 0, 0], hipL: [-0.5, 0, 0], hipR: [-0.5, 0, 0], kneeL: [1.0, 0, 0], kneeR: [1.0, 0, 0], ankleL: [-0.5, 0, 0], ankleR: [-0.5, 0, 0], shoulderL: [-0.4, 0, 0.5], shoulderR: [-0.4, 0, -0.5], elbowL: [-0.9, 0, 0], elbowR: [-0.9, 0, 0] });
 const AIR = pose({ y: 0.22, spine: [-0.1, 0, 0], head: [-0.3, 0, 0], hipL: [0.1, 0, 0.05], hipR: [0.1, 0, -0.05], kneeL: [0.7, 0, 0], kneeR: [0.7, 0, 0], shoulderL: [0, 0, 2.7], shoulderR: [0, 0, -2.7], elbowL: [-0.2, 0, 0], elbowR: [-0.2, 0, 0] });
+const PUMP_UP = pose({ y: -0.02, spine: [-0.08, 0, 0], head: [-0.25, 0, 0], hipL: [-0.1, 0, 0.12], hipR: [-0.1, 0, -0.12], kneeL: [0.2, 0, 0], kneeR: [0.2, 0, 0], shoulderL: [-2.7, 0, 0.35], shoulderR: [-2.7, 0, -0.35], elbowL: [-0.4, 0, 0], elbowR: [-0.4, 0, 0] });
+const PUMP_DOWN = pose({ y: -0.1, spine: [0.2, 0, 0], head: [-0.1, 0, 0], hipL: [-0.5, 0, 0.15], hipR: [-0.5, 0, -0.15], kneeL: [0.95, 0, 0], kneeR: [0.95, 0, 0], ankleL: [-0.45, 0, 0], ankleR: [-0.45, 0, 0], shoulderL: [-0.5, 0, 0.5], shoulderR: [-0.5, 0, -0.5], elbowL: [-2.1, 0, 0], elbowR: [-2.1, 0, 0] });
+const PUMP_KEYS = [{ t: 0, p: PUMP_DOWN }, { t: 0.16, p: PUMP_UP }, { t: 0.3, p: PUMP_UP }, { t: 0.5, p: PUMP_DOWN }];
+const TUCK = pose({ spine: [0.35, 0, 0], head: [0.2, 0, 0], hipL: [-1.7, 0, 0.05], hipR: [-1.7, 0, -0.05], kneeL: [2, 0, 0], kneeR: [2, 0, 0], shoulderL: [-1.1, 0, 0.2], shoulderR: [-1.1, 0, -0.2], elbowL: [-0.6, 0, 0], elbowR: [-0.6, 0, 0] });
+const FLIP_KEYS = [{ t: 0, p: CROUCH }, { t: 0.2, p: CROUCH }, { t: 0.3, p: { ...AIR, y: 0 } }, { t: 0.48, p: TUCK }, { t: 0.66, p: TUCK }, { t: 0.86, p: { ...CROUCH, y: -0.02 } }, { t: 0.94, p: CROUCH }, { t: 1.1, p: { ...AIR, y: 0 } }, { t: 1.4, p: { ...AIR, y: 0 } }];
 const CELEBRATE_KEYS = [{ t: 0, p: CROUCH }, { t: 0.3, p: AIR }, { t: 0.45, p: AIR }, { t: 0.75, p: CROUCH }];
 
 // goalkeeper
@@ -258,6 +263,18 @@ const ANIMS = {
   },
   kick: { duration: 1.1, events: [{ t: 0.42, name: 'strike' }], sample: (t) => sampleKeys(KICK_KEYS, t) },
   celebrate: { loop: true, duration: 0.75, sample: (t) => sampleKeys(CELEBRATE_KEYS, t) },
+  celebratePump: { loop: true, duration: 0.5, sample: (t) => sampleKeys(PUMP_KEYS, t) },
+  celebrateFlip: {
+    loop: true, duration: 1.4,
+    sample: (t) => {
+      const p = copyPose(sampleKeys(FLIP_KEYS, t));
+      const air = Math.min(1, Math.max(0, (t - 0.22) / 0.66));
+      p.y += 0.8 * 4 * air * (1 - air);
+      // One backward turn around the hips; a finished turn is the same as none.
+      p.hips[0] = air < 1 ? -Math.PI * 2 * smooth(air) : 0;
+      return p;
+    },
+  },
   keeperReady: {
     loop: true,
     sample: (t) => {

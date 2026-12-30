@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Check, ChevronRight, MapPin, Play, Settings2, Target, Trophy, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, ChevronRight, Gift, MapPin, Play, Settings2, Target, Trophy, Volume2, VolumeX, X } from "lucide-react";
 import { getStadium } from "../constants/stadiums";
 import { useGameStore } from "../store/gameStore";
 import { useCareerStore } from "../store/careerStore";
@@ -7,6 +7,9 @@ import { useTrainingStore } from "../store/trainingStore";
 import { initAudio } from "../utils/audio";
 import Settings from "./Settings";
 import Leaderboard from "./Leaderboard";
+import Rewards from "./Rewards";
+import { isRewardBall, REWARDS } from "../constants/rewards";
+import { useRewardStore } from "../store/rewardStore";
 import StadiumBackdrop from "./StadiumBackdrop";
 import StadiumPicker from "./StadiumPicker";
 
@@ -17,11 +20,12 @@ function StadiumIcon() {
 }
 
 export default function HomeScreen({ muted, onToggleMute }: { muted: boolean; onToggleMute: () => void }) {
-  const [panel, setPanel] = useState<"home" | "settings" | "stadiums" | "leaderboard">("home");
+  const [panel, setPanel] = useState<"home" | "settings" | "stadiums" | "leaderboard" | "rewards">("home");
   const stadiumId = useGameStore(state => state.stadiumId);
   const startGame = useGameStore(state => state.startGame);
   const startCareer = useCareerStore(state => state.startCareer);
   const players = useGameStore(state => state.players);
+  const beaten = useRewardStore(state => state.beaten);
   const stadium = getStadium(stadiumId);
   const dialogRef = useRef<HTMLDivElement>(null);
   const homeRef = useRef<HTMLDivElement>(null);
@@ -56,7 +60,8 @@ export default function HomeScreen({ muted, onToggleMute }: { muted: boolean; on
 
   const quickPlay = () => {
     initAudio();
-    useGameStore.getState().updateSettings("medium", "standard", "button");
+    const { ballType } = useGameStore.getState();
+    useGameStore.getState().updateSettings("medium", isRewardBall(ballType) ? ballType : "standard", "button");
     useGameStore.getState().setGraphicsMode("3d");
     startGame();
   };
@@ -95,6 +100,8 @@ export default function HomeScreen({ muted, onToggleMute }: { muted: boolean; on
             <span className="home-tool-divider" />
             <button type="button" className="home-icon-button home-stadium-button" onClick={() => setPanel("leaderboard")} aria-label="Leaderboard" title="Leaderboard"><Trophy size={18} /><span>Leaderboard</span><ArrowUpRight size={15} /></button>
             <span className="home-tool-divider" />
+            <button type="button" className="home-icon-button home-stadium-button" onClick={() => setPanel("rewards")} aria-label={`Rewards, ${beaten} of ${REWARDS.length} unlocked`} title="Rewards"><Gift size={18} /><span>Rewards {beaten}/{REWARDS.length}</span><ArrowUpRight size={15} /></button>
+            <span className="home-tool-divider" />
             <button type="button" className="home-icon-button home-stadium-button" onClick={() => setPanel("stadiums")} aria-label="Change stadium" title="Change stadium"><StadiumIcon /><span>Change stadium</span><ArrowUpRight size={15} /></button>
           </div>
           <div className="home-location"><MapPin size={16} /><div><span className="home-location-caption">TONIGHT'S GROUND</span><span className="home-location-name">{stadium.name}<span>{stadium.city}</span></span></div></div>
@@ -102,14 +109,14 @@ export default function HomeScreen({ muted, onToggleMute }: { muted: boolean; on
       </div>
       {panel !== "home" && (
         <div className="home-modal-backdrop" onClick={event => { if (event.target === event.currentTarget) setPanel("home"); }}>
-          <div className={`home-panel ${panel === "settings" ? "home-panel-settings" : ""}`} role="dialog" aria-modal="true" aria-labelledby="home-panel-title" ref={dialogRef}>
+          <div className={`home-panel ${panel === "settings" || panel === "rewards" ? "home-panel-settings" : ""}`} role="dialog" aria-modal="true" aria-labelledby="home-panel-title" ref={dialogRef}>
             <div className="home-panel-header">
               <div>
                 <p className="home-panel-eyebrow">
-                  {panel === "settings" ? "MAKE IT YOUR MATCH" : panel === "leaderboard" ? "SOLO LEAGUE" : "CHOOSE YOUR GROUND"}
+                  {panel === "settings" ? "MAKE IT YOUR MATCH" : panel === "leaderboard" || panel === "rewards" ? "SOLO LEAGUE" : "CHOOSE YOUR GROUND"}
                 </p>
                 <h2 id="home-panel-title">
-                  {panel === "settings" ? "Match settings" : panel === "leaderboard" ? "Leaderboard" : "Choose your ground"}
+                  {panel === "settings" ? "Match settings" : panel === "leaderboard" ? "Leaderboard" : panel === "rewards" ? "Rewards" : "Choose your ground"}
                 </h2>
               </div>
               <button className="home-icon-button" type="button" onClick={() => setPanel("home")} aria-label="Back to home"><X size={21} /></button>
@@ -118,6 +125,15 @@ export default function HomeScreen({ muted, onToggleMute }: { muted: boolean; on
               <>
                 <p className="home-panel-intro">Top scores from Solo League runs. Defeat all 8 Pokémon keepers to become a legend.</p>
                 <Leaderboard />
+                <div className="home-panel-footer">
+                  <button type="button" className="home-back-link" onClick={() => setPanel("home")}><ArrowLeft size={16} /> Back</button>
+                  <button type="button" className="home-confirm" onClick={startSoloLeague}><Trophy size={17} /> Start Solo League</button>
+                </div>
+              </>
+            ) : panel === "rewards" ? (
+              <>
+                <p className="home-panel-intro">Beat each Solo League keeper to unlock a ball, a kit or a goal celebration. In Solo League and training you wear what {players[0].name.trim() || "Player 1"} has chosen.</p>
+                <Rewards />
                 <div className="home-panel-footer">
                   <button type="button" className="home-back-link" onClick={() => setPanel("home")}><ArrowLeft size={16} /> Back</button>
                   <button type="button" className="home-confirm" onClick={startSoloLeague}><Trophy size={17} /> Start Solo League</button>

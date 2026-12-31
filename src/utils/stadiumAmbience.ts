@@ -6,7 +6,7 @@ const cachedBuffers = new WeakMap<AudioContext, AudioBuffer[]>();
 export function createStadiumAmbience(hasCrowd = true) {
   if (!hasCrowd) return {
     update: (_progress: number) => {},
-    updateMatch: (_time: number, _celebrating = false) => {},
+    updateMatch: (_time: number, _celebrating = false, _excited = false) => {},
     setSuspended: (_value: boolean) => {},
     stop: () => {},
   };
@@ -68,8 +68,8 @@ export function createStadiumAmbience(hasCrowd = true) {
       const transition = Math.min((1 - progress) / 0.12, 1);
       setVolume(approach * swell * transition + 0.055 * (1 - transition));
     },
-    updateMatch(time: number, celebrating = false) {
-      setVolume((celebrating ? 0.075 : 0.055) + Math.sin(time * 0.55) * 0.008);
+    updateMatch(time: number, celebrating = false, excited = false) {
+      setVolume((celebrating ? 0.075 : 0.055) + (excited ? 0.045 : 0) + Math.sin(time * 0.55) * 0.008);
     },
     setSuspended(value: boolean) {
       suspended = value;

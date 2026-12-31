@@ -14,9 +14,11 @@ export function createCharizardKeeper(): GKData {
   model.updateMatrixWorld(true);
   model.traverse(object => {
     if (object instanceof THREE.SkinnedMesh) object.skeleton.update();
+    if (object instanceof THREE.Mesh) object.castShadow = true;
     if (object instanceof THREE.Mesh && !Array.isArray(object.material) &&
         ["Material_15", "Material_16"].includes(object.material.name)) {
       const material = object.material as THREE.MeshStandardMaterial;
+      object.castShadow = false;
       material.transparent = true;
       material.depthWrite = false;
       material.blending = THREE.AdditiveBlending;

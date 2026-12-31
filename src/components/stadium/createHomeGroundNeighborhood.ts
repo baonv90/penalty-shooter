@@ -26,12 +26,13 @@ export function createHomeGroundNeighborhood(miniature = false) {
       const noise = Math.sin(x * 127.1 + y * 311.7) * 43758.54;
       const grain = noise - Math.floor(noise);
       const joint = y % 16 < 1 || xx < 1;
-      const value = Math.floor(joint ? (roof ? 130 : 175) : (roof ? 225 : 208) + grain * 35);
+      const value = Math.floor(joint ? (roof ? 190 : 185) : (roof ? 225 : 208) + grain * (roof ? 16 : 26));
       const offset = (y * size + x) * 4;
       pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = value; pixels[offset + 3] = 255;
     }
     const texture = new THREE.DataTexture(pixels, size, size);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.generateMipmaps = true; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.anisotropy = 4;
     texture.colorSpace = THREE.SRGBColorSpace; texture.needsUpdate = true;
     return texture;
   };

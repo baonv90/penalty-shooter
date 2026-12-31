@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { HOME_GROUND_BOULEVARD, HOME_GROUND_PITCH } from "./homeGroundLayout";
-import { createGoalNet } from "./createGoalNet";
+import { createGoalNet } from "../../visuals/goalNet";
 import { createCherryTrees } from "./createCherryTrees";
 import { createHomeGroundNeighborhood } from "./createHomeGroundNeighborhood";
 

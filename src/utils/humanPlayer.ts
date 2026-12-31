@@ -1,19 +1,15 @@
 import { createPlayer } from "../characters/player.js";
+import type { Kit } from "../constants/rewards";
 
 export type HumanPlayer = ReturnType<typeof createPlayer>;
 
-const hex = (value: number) => "#" + value.toString(16).padStart(6, "0");
-
 export function createKickerPlayer(
-  jerseyHex: number,
+  kit: Kit,
   name = "PLAYER",
   _number = 10,
 ): HumanPlayer {
   return createPlayer({
-    jersey: hex(jerseyHex),
-    shorts: "#ffffff",
-    socks: hex(jerseyHex),
-    trim: "#ffffff",
+    ...kit,
     boots: "#151515",
     skin: "#f5e1c7",
     hair: "#2a1a0a",

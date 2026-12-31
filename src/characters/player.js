@@ -5,14 +5,14 @@
 //   scene.add(player.object);
 //   player.play('run');
 //   player.play('kick', { onEvent: e => e === 'strike' && launchBall(), then: 'celebrate' });
-//   player.play('diveLeft');            // goalkeeper dives (stays on the ground until you play() again)
+//   player.dive({ x: 2.4, y: 1.1, stretch: 0.36 });   // hands reach (x, y) after `stretch` seconds; stays down until play()
 //   // every frame: player.update(deltaSeconds)
 //   player.setConfig({ hairStyle: 'long', jersey: '#ffffff' });   // rebuilds the look, keeps the animation
 //
-// Animations: idle · run · kick · celebrate · keeperReady · diveLeft · diveRight · diveCenter
-// Events:     kick → 'strike' (foot meets ball) · dive* → 'launch' (feet leave the ground)
+// Animations: idle · run · kick · celebrate · dejected · celebratePump · celebrateFlip · keeperReady (plus dive(), built per target)
+// Events:     kick → 'strike' (foot meets ball)
 // Units: about 1.6 tall at height = 1 (multiply with `height`, e.g. 1.12 ≈ 1.8 m if 1 unit = 1 m).
-// Facing: +Z. "Left" in diveLeft is the player's own left (+X).
+// Facing: +Z. The player's own left is +X.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -192,7 +192,7 @@ function sampleKeys(keys, t) {
   }
   return keys[keys.length - 1].p;
 }
-// mirror a pose left↔right (used to build diveRight from diveLeft)
+// mirror a pose left↔right (used for dives to the player's right)
 function mirror(p) {
   const m = pose();
   m.x = -p.x; m.y = p.y;
@@ -213,26 +213,33 @@ const KICK_KEYS = [
 ];
 
 const CROUCH = pose({ y: -0.08, spine: [0.25, 0, 0], head: [-0.15, 0, 0], hipL: [-0.5, 0, 0], hipR: [-0.5, 0, 0], kneeL: [1.0, 0, 0], kneeR: [1.0, 0, 0], ankleL: [-0.5, 0, 0], ankleR: [-0.5, 0, 0], shoulderL: [-0.4, 0, 0.5], shoulderR: [-0.4, 0, -0.5], elbowL: [-0.9, 0, 0], elbowR: [-0.9, 0, 0] });
-const AIR = pose({ y: 0.22, spine: [-0.1, 0, 0], head: [-0.3, 0, 0], hipL: [0.1, 0, 0.05], hipR: [0.1, 0, -0.05], kneeL: [0.7, 0, 0], kneeR: [0.7, 0, 0], shoulderL: [0, 0, 2.7], shoulderR: [0, 0, -2.7], elbowL: [-0.2, 0, 0], elbowR: [-0.2, 0, 0] });
-const CELEBRATE_KEYS = [{ t: 0, p: CROUCH }, { t: 0.3, p: AIR }, { t: 0.45, p: AIR }, { t: 0.75, p: CROUCH }];
+const AIR = pose({ y: 0.22, spine: [-0.1, 0, 0], head: [-0.3, 0, 0], hipL: [0.1, 0, 0.05], hipR: [0.1, 0, -0.05], kneeL: [0.7, 0, 0], kneeR: [0.7, 0, 0], shoulderL: [-2.6, 0, 0.5], shoulderR: [-2.6, 0, -0.5], elbowL: [-0.2, 0, 0], elbowR: [-0.2, 0, 0] });
+const PUMP_UP = pose({ y: -0.02, spine: [-0.08, 0, 0], head: [-0.25, 0, 0], hipL: [-0.1, 0, 0.12], hipR: [-0.1, 0, -0.12], kneeL: [0.2, 0, 0], kneeR: [0.2, 0, 0], shoulderL: [-2.7, 0, 0.35], shoulderR: [-2.7, 0, -0.35], elbowL: [-0.4, 0, 0], elbowR: [-0.4, 0, 0] });
+const PUMP_DOWN = pose({ y: -0.1, spine: [0.2, 0, 0], head: [-0.1, 0, 0], hipL: [-0.5, 0, 0.15], hipR: [-0.5, 0, -0.15], kneeL: [0.95, 0, 0], kneeR: [0.95, 0, 0], ankleL: [-0.45, 0, 0], ankleR: [-0.45, 0, 0], shoulderL: [-0.5, 0, 0.5], shoulderR: [-0.5, 0, -0.5], elbowL: [-2.1, 0, 0], elbowR: [-2.1, 0, 0] });
+const PUMP_KEYS = [{ t: 0, p: PUMP_DOWN }, { t: 0.16, p: PUMP_UP }, { t: 0.3, p: PUMP_UP }, { t: 0.5, p: PUMP_DOWN }];
+const TUCK = pose({ spine: [0.35, 0, 0], head: [0.2, 0, 0], hipL: [-1.7, 0, 0.05], hipR: [-1.7, 0, -0.05], kneeL: [2, 0, 0], kneeR: [2, 0, 0], shoulderL: [-1.1, 0, 0.2], shoulderR: [-1.1, 0, -0.2], elbowL: [-0.6, 0, 0], elbowR: [-0.6, 0, 0] });
+const FLIP_KEYS = [{ t: 0, p: CROUCH }, { t: 0.2, p: CROUCH }, { t: 0.3, p: { ...AIR, y: 0 } }, { t: 0.48, p: TUCK }, { t: 0.66, p: TUCK }, { t: 0.86, p: { ...CROUCH, y: -0.02 } }, { t: 0.94, p: CROUCH }, { t: 1.1, p: { ...AIR, y: 0 } }, { t: 1.4, p: { ...AIR, y: 0 } }];
+// Fists drive up past the chest, so the arms never sweep out sideways.
+const DRIVE = pose({ y: 0.08, spine: [0.02, 0, 0], head: [-0.2, 0, 0], hipL: [-0.1, 0, 0.05], hipR: [-0.1, 0, -0.05], kneeL: [0.3, 0, 0], kneeR: [0.3, 0, 0], shoulderL: [-1.5, 0, 0.35], shoulderR: [-1.5, 0, -0.35], elbowL: [-2, 0, 0], elbowR: [-2, 0, 0] });
+const CELEBRATE_KEYS = [{ t: 0, p: CROUCH }, { t: 0.13, p: DRIVE }, { t: 0.3, p: AIR }, { t: 0.45, p: AIR }, { t: 0.6, p: DRIVE }, { t: 0.75, p: CROUCH }];
 
 // goalkeeper
 const READY = pose({ y: -0.1, spine: [0.32, 0, 0], head: [-0.3, 0, 0], hipL: [-0.45, 0, 0.12], hipR: [-0.45, 0, -0.12], kneeL: [0.9, 0, 0], kneeR: [0.9, 0, 0], ankleL: [-0.45, 0, 0], ankleR: [-0.45, 0, 0], shoulderL: [-0.5, 0, 0.55], shoulderR: [-0.5, 0, -0.55], elbowL: [-0.7, 0, 0], elbowR: [-0.7, 0, 0] });
-const DIVE_L_KEYS = [
-  { t: 0, p: READY },
-  { t: 0.16, p: pose({ x: 0.06, y: -0.17, hips: [0, 0, -0.18], spine: [0.3, 0, -0.1], head: [-0.25, 0, 0], hipL: [-0.4, 0, 0.35], hipR: [-0.6, 0, -0.05], kneeL: [1.2, 0, 0], kneeR: [1.1, 0, 0], ankleL: [-0.5, 0, 0], ankleR: [-0.5, 0, 0], shoulderL: [-0.6, 0, 1.0], shoulderR: [-0.6, 0, -0.3], elbowL: [-0.6, 0, 0], elbowR: [-0.8, 0, 0] }) },
-  { t: 0.45, p: pose({ x: 1.15, y: 0.12, hips: [0, 0, -1.35], spine: [0.05, 0, -0.15], neck: [0, 0, -0.1], head: [0, 0.3, 0], hipL: [-0.1, 0, 0.25], hipR: [0.1, 0, -0.15], kneeL: [0.25, 0, 0], kneeR: [0.7, 0, 0], ankleL: [0.3, 0, 0], ankleR: [0.3, 0, 0], shoulderL: [-0.1, 0, 2.95], shoulderR: [-0.1, 0, -2.85], elbowL: [-0.05, 0, 0], elbowR: [-0.1, 0, 0] }) },
-  { t: 0.8, p: pose({ x: 1.75, y: -0.58, hips: [0, 0, -1.5], spine: [0.1, 0, -0.1], neck: [0, 0, -0.1], head: [0, 0.4, 0], hipL: [-0.3, 0, 0.2], hipR: [-0.1, 0, -0.1], kneeL: [0.6, 0, 0], kneeR: [0.9, 0, 0], ankleL: [0.2, 0, 0], ankleR: [0.2, 0, 0], shoulderL: [-0.3, 0, 2.8], shoulderR: [-0.4, 0, -2.6], elbowL: [-0.3, 0, 0], elbowR: [-0.5, 0, 0] }) },
-  { t: 1.3, p: pose({ x: 1.75, y: -0.6, hips: [0, 0, -1.52], spine: [0.25, 0, -0.05], neck: [0, 0, -0.1], head: [0.1, 0.4, 0], hipL: [-0.6, 0, 0.15], hipR: [-0.4, 0, -0.1], kneeL: [1.1, 0, 0], kneeR: [1.2, 0, 0], ankleL: [0.1, 0, 0], ankleR: [0.1, 0, 0], shoulderL: [-1.0, 0, 1.6], shoulderR: [-1.1, 0, -1.4], elbowL: [-1.2, 0, 0], elbowR: [-1.3, 0, 0] }) },
-];
-const DIVE_R_KEYS = DIVE_L_KEYS.map(({ t, p }) => ({ t, p: mirror(p) }));
-const DIVE_C_KEYS = [
-  { t: 0, p: READY },
-  { t: 0.18, p: pose({ y: -0.2, spine: [0.35, 0, 0], head: [-0.3, 0, 0], hipL: [-0.7, 0, 0.1], hipR: [-0.7, 0, -0.1], kneeL: [1.4, 0, 0], kneeR: [1.4, 0, 0], ankleL: [-0.6, 0, 0], ankleR: [-0.6, 0, 0], shoulderL: [0.5, 0, 0.4], shoulderR: [0.5, 0, -0.4], elbowL: [-0.5, 0, 0], elbowR: [-0.5, 0, 0] }) },
-  { t: 0.45, p: pose({ y: 0.38, spine: [-0.08, 0, 0], head: [-0.35, 0, 0], hipL: [0.05, 0, 0.05], hipR: [-0.5, 0, -0.05], kneeL: [0.3, 0, 0], kneeR: [1.3, 0, 0], ankleL: [0.3, 0, 0], ankleR: [0.3, 0, 0], shoulderL: [-2.9, 0, 0.25], shoulderR: [-2.9, 0, -0.25], elbowL: [-0.05, 0, 0], elbowR: [-0.05, 0, 0] }) },
-  { t: 0.75, p: pose({ y: -0.12, spine: [0.3, 0, 0], hipL: [-0.5, 0, 0.1], hipR: [-0.5, 0, -0.1], kneeL: [0.9, 0, 0], kneeR: [0.9, 0, 0], ankleL: [-0.4, 0, 0], ankleR: [-0.4, 0, 0], shoulderL: [-1.2, 0, 0.2], shoulderR: [-1.2, 0, -0.2], elbowL: [-1.4, 0, 0], elbowR: [-1.4, 0, 0] }) },
-  { t: 1.1, p: READY },
-];
+// Dives are built per shot from these key shapes; the "side" poses go to the player's left (+X).
+const DIVE_SIDE = {
+  push: pose({ x: 0.06, y: -0.17, hips: [0, 0, -0.18], spine: [0.3, 0, -0.1], head: [-0.25, 0, 0], hipL: [-0.4, 0, 0.35], hipR: [-0.6, 0, -0.05], kneeL: [1.2, 0, 0], kneeR: [1.1, 0, 0], ankleL: [-0.5, 0, 0], ankleR: [-0.5, 0, 0], shoulderL: [-0.6, 0, 1.0], shoulderR: [-0.6, 0, -0.3], elbowL: [-0.6, 0, 0], elbowR: [-0.8, 0, 0] }),
+  // Arms converge above the head so both hands arrive around the ball.
+  stretch: pose({ hips: [0, 0, -1.35], spine: [0.05, 0, -0.1], neck: [0, 0, -0.1], head: [0, 0.3, 0], hipL: [-0.1, 0, 0.25], hipR: [0.1, 0, -0.15], kneeL: [0.25, 0, 0], kneeR: [0.7, 0, 0], ankleL: [0.3, 0, 0], ankleR: [0.3, 0, 0], shoulderL: [-0.1, 0, 3.3], shoulderR: [-0.1, 0, -3.3], elbowL: [-0.05, 0, 0], elbowR: [-0.05, 0, 0] }),
+  land: pose({ y: -0.58, hips: [0, 0, -1.5], spine: [0.1, 0, -0.1], neck: [0, 0, -0.1], head: [0, 0.4, 0], hipL: [-0.3, 0, 0.2], hipR: [-0.1, 0, -0.1], kneeL: [0.6, 0, 0], kneeR: [0.9, 0, 0], ankleL: [0.2, 0, 0], ankleR: [0.2, 0, 0], shoulderL: [-0.3, 0, 3.25], shoulderR: [-0.4, 0, -2.8], elbowL: [-0.3, 0, 0], elbowR: [-0.5, 0, 0] }),
+  curl: pose({ y: -0.6, hips: [0, 0, -1.52], spine: [0.25, 0, -0.05], neck: [0, 0, -0.1], head: [0.1, 0.4, 0], hipL: [-0.6, 0, 0.15], hipR: [-0.4, 0, -0.1], kneeL: [1.1, 0, 0], kneeR: [1.2, 0, 0], ankleL: [0.1, 0, 0], ankleR: [0.1, 0, 0], shoulderL: [-0.3, 0, 3.2], shoulderR: [-1.4, 0, -0.3], elbowL: [-0.6, 0, 0], elbowR: [-0.9, 0, 0] }),
+};
+const DIVE_CENTER = {
+  push: pose({ y: -0.2, spine: [0.35, 0, 0], head: [-0.3, 0, 0], hipL: [-0.7, 0, 0.1], hipR: [-0.7, 0, -0.1], kneeL: [1.4, 0, 0], kneeR: [1.4, 0, 0], ankleL: [-0.6, 0, 0], ankleR: [-0.6, 0, 0], shoulderL: [0.5, 0, 0.4], shoulderR: [0.5, 0, -0.4], elbowL: [-0.5, 0, 0], elbowR: [-0.5, 0, 0] }),
+  high: pose({ spine: [-0.08, 0, 0], head: [-0.35, 0, 0], hipL: [0.05, 0, 0.05], hipR: [-0.5, 0, -0.05], kneeL: [0.3, 0, 0], kneeR: [1.3, 0, 0], ankleL: [0.3, 0, 0], ankleR: [0.3, 0, 0], shoulderL: [-2.9, 0, 0.1], shoulderR: [-2.9, 0, -0.1], elbowL: [-0.05, 0, 0], elbowR: [-0.05, 0, 0] }),
+  low: pose({ y: -0.24, spine: [0.55, 0, 0], head: [-0.4, 0, 0], hipL: [-0.95, 0, 0.12], hipR: [-0.95, 0, -0.12], kneeL: [1.6, 0, 0], kneeR: [1.6, 0, 0], ankleL: [-0.65, 0, 0], ankleR: [-0.65, 0, 0], shoulderL: [-0.75, 0, -0.1], shoulderR: [-0.75, 0, 0.1], elbowL: [-0.15, 0, 0], elbowR: [-0.15, 0, 0] }),
+};
+// How far the hips can travel during a dive, in player units.
+const DIVE_LIMITS = { x: 1.28, minY: -0.55, maxY: 0.42 };
 
 const ANIMS = {
   idle: {
@@ -256,8 +263,30 @@ const ANIMS = {
       });
     },
   },
+  // Head down, hands on hips, slow breaths.
+  dejected: {
+    loop: true,
+    sample: (t) => {
+      const b = Math.sin(t * 1.8);
+      return pose({ y: -0.01, spine: [0.2 + 0.02 * b, 0, 0], neck: [0.2, 0, 0], head: [0.38, 0.1 * Math.sin(t * 0.9), 0],
+        hipL: [-0.12, 0, 0.1], hipR: [-0.12, 0, -0.1], kneeL: [0.12, 0, 0], kneeR: [0.12, 0, 0],
+        shoulderL: [0.35, 0, 0.75], shoulderR: [0.35, 0, -0.75], elbowL: [-1.5, 0, -0.9], elbowR: [-1.5, 0, 0.9] });
+    },
+  },
   kick: { duration: 1.1, events: [{ t: 0.42, name: 'strike' }], sample: (t) => sampleKeys(KICK_KEYS, t) },
   celebrate: { loop: true, duration: 0.75, sample: (t) => sampleKeys(CELEBRATE_KEYS, t) },
+  celebratePump: { loop: true, duration: 0.5, sample: (t) => sampleKeys(PUMP_KEYS, t) },
+  celebrateFlip: {
+    loop: true, duration: 1.4,
+    sample: (t) => {
+      const p = copyPose(sampleKeys(FLIP_KEYS, t));
+      const air = Math.min(1, Math.max(0, (t - 0.22) / 0.66));
+      p.y += 0.8 * 4 * air * (1 - air);
+      // One backward turn around the hips; a finished turn is the same as none.
+      p.hips[0] = air < 1 ? -Math.PI * 2 * smooth(air) : 0;
+      return p;
+    },
+  },
   keeperReady: {
     loop: true,
     sample: (t) => {
@@ -267,9 +296,6 @@ const ANIMS = {
       return p;
     },
   },
-  diveLeft: { duration: 1.3, hold: true, events: [{ t: 0.16, name: 'launch' }], sample: (t) => sampleKeys(DIVE_L_KEYS, t) },
-  diveRight: { duration: 1.3, hold: true, events: [{ t: 0.16, name: 'launch' }], sample: (t) => sampleKeys(DIVE_R_KEYS, t) },
-  diveCenter: { duration: 1.1, events: [{ t: 0.18, name: 'launch' }], sample: (t) => sampleKeys(DIVE_C_KEYS, t), next: 'keeperReady' },
 };
 
 // ---------- the player ----------
@@ -395,6 +421,8 @@ export function createPlayer(initial = {}) {
   }
 
   // ----- animation state -----
+  let diveAnim = null;
+  let offsetX = 0, blendTime = 0.15;
   let current = 'idle', time = 0, blend = 1, then = null, onEvent = null;
   let fired = new Set();
   const applied = pose();
@@ -409,27 +437,91 @@ export function createPlayer(initial = {}) {
   }
 
   function play(name, opts = {}) {
-    const a = ANIMS[name];
+    const a = name === 'dive' ? diveAnim : ANIMS[name];
     if (!a) throw new Error(`Unknown animation "${name}"`);
     snapshot = copyPose(applied);
+    // `stay` keeps the character where the last animation left it; `blendTime` slows the change of pose.
+    offsetX = opts.stay ? applied.x : 0;
+    blendTime = opts.blendTime ?? 0.15;
     blend = 0; time = 0; current = name;
     then = 'then' in opts ? opts.then : a.loop || a.hold ? null : a.next ?? 'idle';
     onEvent = opts.onEvent ?? null;
     fired = new Set();
   }
 
+  /** Hands' midpoint and lowest limb of a pose, relative to the player's feet and before `height` scaling. */
+  function measure(p) {
+    applyPose(p);
+    object.updateMatrixWorld(true);
+    const toLocal = object.matrixWorld.clone().invert();
+    const point = new THREE.Vector3();
+    const at = (name, y = 0) => joints[name].localToWorld(point.set(0, y, 0)).applyMatrix4(toLocal);
+    const hands = new THREE.Vector3();
+    let lowest = Infinity;
+    for (const side of ['L', 'R']) {
+      hands.addScaledVector(at('elbow' + side, -0.22), 0.5);
+      lowest = Math.min(lowest, point.y);
+      for (const name of ['elbow', 'shoulder', 'knee', 'ankle']) lowest = Math.min(lowest, at(name + side).y);
+    }
+    applyPose(applied);
+    return { hands, lowest };
+  }
+
+  // Lift the hips just enough to keep every limb above the grass.
+  function aboveGround(p) {
+    p.y += Math.max(0, 0.055 - measure(p).lowest);
+    return p;
+  }
+
+  /**
+   * Goalkeeper dive: the hands reach (x, y) after `stretch` seconds. x > 0 is the player's left; units match
+   * the player's parent. Targets beyond DIVE_LIMITS are reached for but not touched.
+   */
+  function dive({ x, y, stretch }) {
+    const targetX = Math.abs(x) / cfg.height;
+    const targetY = y / cfg.height;
+    // Close shots are parried upright; the body only goes horizontal for wide ones.
+    const reach = sstep(0.3, 0.75, targetX);
+    const upright = lerpPose(DIVE_CENTER.low, DIVE_CENTER.high, sstep(0.45, 0.95, targetY));
+    const extended = lerpPose(upright, DIVE_SIDE.stretch, reach);
+    // High corners need a more upright body; low ones tip the hands down and the feet up.
+    extended.hips[2] += reach * (0.45 * sstep(0.6, 1.25, targetY) - 0.3 * sstep(0.6, 0.2, targetY));
+    const { hands } = measure(extended);
+    extended.x = Math.min(DIVE_LIMITS.x, Math.max(0, extended.x + targetX - hands.x));
+    extended.y = Math.min(DIVE_LIMITS.maxY, Math.max(DIVE_LIMITS.minY, extended.y + targetY - hands.y));
+    aboveGround(extended);
+    // A side step recovers to the ready stance; a real dive stays on the ground.
+    const grounded = reach > 0.6;
+    const land = copyPose(grounded ? DIVE_SIDE.land : READY);
+    const rest = copyPose(grounded ? DIVE_SIDE.curl : READY);
+    land.x = rest.x = extended.x + 0.1 * reach;
+    aboveGround(land);
+    aboveGround(rest);
+    const keys = [
+      { t: 0, p: READY },
+      { t: 0.35 * stretch, p: lerpPose(DIVE_CENTER.push, DIVE_SIDE.push, reach) },
+      { t: stretch, p: extended },
+      { t: stretch + 0.35, p: land },
+      { t: stretch + 0.85, p: rest },
+    ];
+    diveAnim = { duration: stretch + 0.85, hold: true, sample: (t) => sampleKeys(x < 0 ? mirrored : keys, t) };
+    const mirrored = x < 0 ? keys.map(({ t, p }) => ({ t, p: mirror(p) })) : keys;
+    play('dive');
+  }
+
   function update(dt) {
     dt = Math.min(dt, 0.1);
     time += dt;
-    const a = ANIMS[current];
+    const a = current === 'dive' ? diveAnim : ANIMS[current];
     for (const e of a.events ?? []) {
       if (!fired.has(e.name) && time >= e.t) { fired.add(e.name); onEvent?.(e.name); }
     }
     if (!a.loop && time >= a.duration && then) { play(then); return update(0); }
     const t = a.loop && a.duration ? time % a.duration : Math.min(time, a.duration ?? Infinity);
-    const target = a.sample(t);
+    const target = copyPose(a.sample(t));
+    target.x += offsetX;
     if (blend < 1) {
-      blend = Math.min(1, blend + dt / 0.15);
+      blend = Math.min(1, blend + dt / blendTime);
       lerpPose(snapshot, target, smooth(blend), applied);
     } else copyPose(target, applied);
     applyPose(applied);
@@ -440,7 +532,7 @@ export function createPlayer(initial = {}) {
 
   build();
   return {
-    object, play, update, setConfig, dispose,
+    object, play, dive, update, setConfig, dispose,
     joints: () => joints,
     get animation() { return current; },
     get config() { return { ...cfg }; },

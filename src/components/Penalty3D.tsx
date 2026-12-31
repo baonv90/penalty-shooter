@@ -12,38 +12,55 @@ import {
   createFemalePlayer,
   type HumanPlayer,
 } from "../utils/humanPlayer";
-import { createKickerCharacter } from "../utils/playerAnimation";
-import { createGoalNet } from "./stadium/createGoalNet";
+import { createKickerCharacter, KICKER_START } from "../utils/playerAnimation";
+import { createGoalNet } from "../visuals/goalNet";
+import { createAtmosphere } from "../visuals/atmosphere";
+import { createAimGuide } from "../visuals/aimGuide";
+import { createBallTrail } from "../visuals/ballTrail";
+import { createCameraDirector } from "../visuals/cameraDirector";
+import { createConfetti, createPetals, createTurfBurst } from "../visuals/particles";
+import { createFloodlightGlow, createLedBoards } from "../visuals/venueLights";
+import { createHills } from "../visuals/hills";
+import { getLook } from "../constants/looks";
+import { getStadiumLayout } from "./stadium/stadiumLayout";
+import { createContactShadows } from "../utils/contactShadows";
+import { useCareerStore } from "../store/careerStore";
+import { useTrainingStore } from "../store/trainingStore";
 import { createStadiumAmbience } from "../utils/stadiumAmbience";
 import { useStadiumEntrance } from "../hooks/useStadiumEntrance";
 import { getGameCameraFov, getGameCameraPosition } from "../utils/gameViewport";
 import { createStadiumActivity } from "./stadium/createStadiumActivity";
-import { createStadiumSurroundings } from "./stadium/createStadiumSurroundings";
+import { createStadiumSurroundings, dimScenery } from "./stadium/createStadiumSurroundings";
 import { usePenaltyPhysics } from "../hooks/usePenaltyPhysics";
 import {
   BALL_RADIUS,
   disposeScene,
   ShotOutcome,
 } from "../utils/penaltyPhysics";
-import { Difficulty, GKType, Player, useGameStore } from "../store/gameStore";
+import { BallType, Difficulty, GKType, Player, useGameStore } from "../store/gameStore";
 import { preloadCharizardAssets } from "../utils/charizardAssets";
 import { isTVMode, sizeRenderer } from "../utils/tvPreset";
 import { optimizeStaticScene } from "../utils/optimizeStaticScene";
 import type { createTVProfiler } from "../utils/tvProfiler";
-import { getStadium } from "../constants/stadiums";
+import { drawRewardBall, getKit, isRewardBall, REWARD_BALLS, type RewardBall } from "../constants/rewards";
+import { getStadium, type StadiumId } from "../constants/stadiums";
+import type { ShotControls, ShotPhase } from "../hooks/useShotCycle";
+import type { ShotDetail } from "../utils/shotResult";
+import { createBallFire } from "../utils/ballFire";
+import { createTrainingTargetMeshes, type TrainingTarget } from "../utils/trainingTargets";
 
 export interface Penalty3DProps {
   shotSpeed?: number;
   difficulty?: Difficulty;
   introActive?: boolean;
   onIntroComplete?: () => void;
-  controlsRef?: React.MutableRefObject<{
-    aimValue: number;
-    scaleValue: number;
-  }>;
-  onShotResolved?: (outcome: ShotOutcome) => void;
-  phase: "aiming" | "timing" | "power" | "shooting" | "result";
-  aimValue: number;
+  controlsRef?: React.MutableRefObject<ShotControls>;
+  onShotResolved?: (outcome: ShotOutcome, detail?: ShotDetail) => void;
+  onReplayEnd?: () => void;
+  /** The scene is loaded and its first frame is on the way. */
+  onSceneReady?: () => void;
+  phase: ShotPhase;
+  aimValue?: number;
   scaleValue?: number;
   ballTarget: [number, number, number];
   jerseyColor?: string;
@@ -52,28 +69,43 @@ export interface Penalty3DProps {
   gkType?: GKType;
   destroyChanceOverride?: number;
   turn?: 0 | 1;
+  /** The current player is on a goal streak: the ball burns and the crowd is louder. */
+  onFire?: boolean;
+  /** The match is over: the player on screen celebrates to the camera, or takes it hard. */
+  finale?: "win" | "lose";
+  /** Training: nobody in goal, and targets to hit instead. */
+  keeperless?: boolean;
+  targets?: TrainingTarget[];
+  /** Play somewhere other than the selected stadium. */
+  stadiumId?: StadiumId;
 }
 
-export default function Penalty3D({
-  shotSpeed = 19,
-  difficulty = "medium",
-  introActive = false,
-  onIntroComplete,
-  controlsRef,
-  onShotResolved,
-  phase,
-  aimValue,
-  scaleValue,
-  ballTarget,
-  jerseyColor = "bg-red-600",
-  players,
-  gkTargetX = 0,
-  gkType,
-  destroyChanceOverride,
-  turn = 0,
-}: Penalty3DProps) {
+const BALL_STYLES: Record<Exclude<BallType, RewardBall>, THREE.MeshStandardMaterialParameters> = {
+  standard: { color: 0xffffff },
+  classic: { color: 0x9a5a2b },
+  modern: { color: 0x39ff14, emissive: 0x39ff14, emissiveIntensity: 0.25 },
+};
+
+function createRewardBallMaterial(ball: RewardBall) {
+  const canvas = document.createElement("canvas");
+  drawRewardBall(canvas, ball);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const { glow } = REWARD_BALLS[ball];
+  return new THREE.MeshStandardMaterial({
+    map,
+    roughness: 0.4,
+    metalness: 0.1,
+    ...(glow && { emissive: glow.color, emissiveIntensity: glow.intensity }),
+  });
+}
+
+export default function Penalty3D(props: Penalty3DProps) {
+  const { players, gkType, stadiumId: venue } = props;
   const containerRef = useRef<HTMLDivElement>(null);
-  const stadiumId = useGameStore((state) => state.stadiumId);
+  const selectedStadium = useGameStore((state) => state.stadiumId);
+  const stadiumId = venue ?? selectedStadium;
+  const ballType = useGameStore((state) => state.ballType);
   const preset = useGameStore((state) => state.renderPreset);
   const tvDiagnostics = useGameStore((state) => state.tvDiagnostics);
   const tvMode = isTVMode(preset);
@@ -106,61 +138,18 @@ export default function Penalty3D({
   const [loadError, setLoadError] = useState(false);
 
   // Sync Props xuống Hook
-  const propsRef = useRef<Penalty3DProps>({
-    shotSpeed,
-    difficulty,
-    introActive,
-    onIntroComplete,
-    controlsRef,
-    players,
-    onShotResolved,
-    phase,
-    aimValue,
-    scaleValue,
-    ballTarget,
-    jerseyColor,
-    gkType,
-    gkTargetX,
-    destroyChanceOverride,
-    turn,
-  });
+  const live: Penalty3DProps = {
+    shotSpeed: 19,
+    difficulty: "medium",
+    jerseyColor: "bg-red-600",
+    gkTargetX: 0,
+    turn: 0,
+    ...props,
+  };
+  const propsRef = useRef(live);
   useEffect(() => {
-    propsRef.current = {
-      shotSpeed,
-      difficulty,
-      introActive,
-      onIntroComplete,
-      controlsRef,
-      players,
-      onShotResolved,
-      phase,
-      aimValue,
-      scaleValue,
-      ballTarget,
-      jerseyColor,
-      gkType,
-      gkTargetX,
-      destroyChanceOverride,
-      turn,
-    };
-  }, [
-    phase,
-    aimValue,
-    scaleValue,
-    ballTarget,
-    gkType,
-    jerseyColor,
-    gkTargetX,
-    players,
-    onShotResolved,
-    controlsRef,
-    introActive,
-    onIntroComplete,
-    shotSpeed,
-    difficulty,
-    destroyChanceOverride,
-    turn,
-  ]);
+    propsRef.current = live;
+  });
 
   const { startAnimation } = usePenaltyPhysics(propsRef);
   const createEntrance = useStadiumEntrance();
@@ -198,69 +187,25 @@ export default function Penalty3D({
 
       const scene = new THREE.Scene();
       const stadium = getStadium(stadiumId);
-      scene.background = new THREE.Color(stadium.sky);
-      scene.fog = new THREE.Fog(stadium.sky, 220, 600);
-
-      // Tối ưu hóa bóng đổ để tránh mỏi GPU TV
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      scene.add(new THREE.AmbientLight(0xffffff, 0.8));
-      const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-      dirLight.position.set(5, 15, 10);
-      dirLight.castShadow = !tvMode;
-      dirLight.shadow.mapSize.width = 1024; // Giảm map size để tối ưu
-      dirLight.shadow.mapSize.height = 1024;
-      scene.add(dirLight);
+      const look = getLook(stadiumId);
+      const atmosphere = createAtmosphere(renderer, scene, look, tvMode);
+      // TVs use cheap contact shadows instead of a shadow map.
+      if (!tvMode) atmosphere.enableShadows();
 
       // 1. SÂN CỎ & KHÁN ĐÀI (Đã Tối Ưu Tối Đa Bằng InstancedMesh)
       scene.add(createOptimizedPitch(stadiumId));
       scene.add(createPitchLines(stadiumId));
 
-      // 3. UI 3D (Mũi Tên & Vòng Canh Nhịp)
-      const aimArrowGroup = new THREE.Group();
-      aimArrowGroup.position.set(0, 0.05, 2);
-      const arrowMesh = new THREE.Mesh(
-        new THREE.ConeGeometry(0.15, 0.6, 8),
-        new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
-      );
-      arrowMesh.rotation.x = -Math.PI / 2;
-      arrowMesh.position.z = -0.8;
-      aimArrowGroup.add(arrowMesh);
-      scene.add(aimArrowGroup);
-
-      const timingRingGroup = new THREE.Group();
-      timingRingGroup.position.set(0, 0.04, 2);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: 0x22c55e,
-        transparent: true,
-        opacity: 0.8,
-        side: THREE.DoubleSide,
-      });
-      const timingRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.2, 0.26, 32),
-        ringMat,
-      );
-      timingRing.rotation.x = -Math.PI / 2;
-      timingRingGroup.add(timingRing);
-      const innerCircleMat = new THREE.MeshBasicMaterial({
-        color: 0x22c55e,
-        transparent: true,
-        opacity: 0.2,
-        side: THREE.DoubleSide,
-      });
-      const innerCircle = new THREE.Mesh(
-        new THREE.CircleGeometry(0.2, 32),
-        innerCircleMat,
-      );
-      innerCircle.rotation.x = -Math.PI / 2;
-      timingRingGroup.add(innerCircle);
-      scene.add(timingRingGroup);
+      // 3. UI 3D: hướng sút, độ cao và canh nhịp
+      const aimGuide = createAimGuide();
+      scene.add(aimGuide.group);
 
       // 4. KHUNG THÀNH
       const goalGroup = new THREE.Group();
       goalGroup.position.set(0, 0, -4.04);
       const postMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        roughness: 0.2,
+        roughness: 0.32,
       });
       const postL = new THREE.Mesh(
         new THREE.CylinderGeometry(0.08, 0.08, 2.44, 16),
@@ -283,23 +228,27 @@ export default function Penalty3D({
       crossbar.castShadow = true;
 
       const goalNet = createGoalNet();
-      const netGroup = goalNet.group;
       const goalFrame = new THREE.Group();
       goalFrame.add(postL, postR, crossbar);
-      goalGroup.add(goalFrame, netGroup);
+      goalGroup.add(goalFrame, goalNet.group);
       scene.add(goalGroup);
 
       // 5. QUẢ BÓNG
-      // Khởi tạo TextureLoader
-      const textureLoader = new THREE.TextureLoader();
-      const ballTexture = textureLoader.load("/assets/ball2.jpg");
-
-      // Tạo vật liệu với texture
-      const ballMat = new THREE.MeshStandardMaterial({
-        map: ballTexture,
-        roughness: 0.4, // Bóng hơi nhám nhẹ giống da thật
-        metalness: 0.1,
-      });
+      const createBallMaterial = () => {
+        if (isRewardBall(ballType)) return createRewardBallMaterial(ballType);
+        const material = new THREE.MeshStandardMaterial({
+          ...BALL_STYLES[ballType],
+          roughness: 0.4, // Bóng hơi nhám nhẹ giống da thật
+          metalness: 0.1,
+        });
+        material.map = new THREE.TextureLoader().load("/assets/ball2.jpg", undefined, undefined, () => {
+          // An unloaded texture renders black; fall back to the plain ball colour.
+          material.map = null;
+          material.needsUpdate = true;
+        });
+        return material;
+      };
+      const ballMat = createBallMaterial();
 
       const ballCore = new THREE.Mesh(
         new THREE.SphereGeometry(BALL_RADIUS, 32, 32),
@@ -312,19 +261,23 @@ export default function Penalty3D({
       ballGroup.add(ballCore); // Bỏ ballWire đi
 
       scene.add(ballGroup);
+      const ballFire = createBallFire(ballMat);
+      scene.add(ballFire.points);
+      const trainingTargets = propsRef.current.targets
+        ? createTrainingTargetMeshes()
+        : undefined;
+      if (trainingTargets) scene.add(trainingTargets.group);
 
       // 6. CẦU THỦ VÀ THỦ MÔN
-      const currentJerseyHex = getHexColor(propsRef.current.jerseyColor);
       const shooterPlayer = createKickerPlayer(
-        currentJerseyHex,
-        propsRef.current.players[0]?.name ?? "PLAYER",
+        getKit(propsRef.current.jerseyColor ?? "", getHexColor(propsRef.current.jerseyColor)),
+        propsRef.current.players[propsRef.current.turn ?? 0]?.name ?? "PLAYER",
         10,
       );
       const kicker = createKickerCharacter(shooterPlayer);
-      kicker.setJersey(currentJerseyHex);
 
       const pGroup = new THREE.Group();
-      pGroup.position.set(0.8, 0, 4.6);
+      pGroup.position.set(KICKER_START.x, 0, KICKER_START.z);
       pGroup.add(kicker.object);
       scene.add(pGroup);
 
@@ -350,6 +303,7 @@ export default function Penalty3D({
       const gkGroup = new THREE.Group();
       gkGroup.position.set(0, 0, -3.9);
       gkGroup.add(gkData.group);
+      gkGroup.visible = !propsRef.current.keeperless;
       scene.add(gkGroup);
 
       // Home-ground only: a female supporter standing on the left sideline, cheering on goals by player 1.
@@ -371,12 +325,35 @@ export default function Penalty3D({
         stadiumId,
       );
       scene.add(stadiumData.stadiumGroup);
-      const surroundings = createStadiumSurroundings(
-        getHexColor(propsRef.current.players[0]?.jerseyColor),
-        getHexColor(propsRef.current.players[1]?.jerseyColor ?? "bg-blue-600"),
-        stadiumId,
-      );
+      const surroundings = createStadiumSurroundings(stadiumId);
+      dimScenery(surroundings, look.scenery);
+      // Scenery sits outside the shadow frustum, so keep it out of the shadow pass.
+      surroundings.traverse((object) => {
+        object.castShadow = false;
+      });
       scene.add(tvMode ? optimizeStaticScene(surroundings) : surroundings);
+      // With a shadow map these only ground the feet; on TVs they are the whole shadow.
+      const contactShadows = createContactShadows(ballGroup, pGroup, gkGroup, tvMode ? 1 : 0.5);
+      scene.add(contactShadows.group);
+
+      // 7. HIỆU ỨNG HÌNH ẢNH
+      const confetti = createConfetti(tvMode);
+      const turfBurst = createTurfBurst(look.grass.dark);
+      const ballTrail = createBallTrail(BALL_RADIUS);
+      scene.add(confetti.object, turfBurst.object, ballTrail.object);
+      const petals = stadiumId === "home-ground" ? createPetals(tvMode) : undefined;
+      if (petals) scene.add(petals.object);
+      if (stadiumId === "home-ground") scene.add(createHills(0x7fa06a, 0xb9d0cf));
+      const ledBoards = stadiumId === "home-ground" ? undefined : createLedBoards(stadiumId);
+      if (ledBoards) scene.add(ledBoards.group);
+      const floodlights = look.floodlit
+        ? createFloodlightGlow(getStadiumLayout(stadiumId).roofHeight, tvMode)
+        : undefined;
+      if (floodlights) scene.add(floodlights.group);
+      const director = createCameraDirector(camera, getGameCameraPosition(stadiumId), {
+        reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        baseFov: () => getGameCameraFov(camera.aspect, stadiumId),
+      });
       const activity = createStadiumActivity(
         getHexColor(propsRef.current.players[0]?.jerseyColor),
         getHexColor(propsRef.current.players[1]?.jerseyColor ?? "bg-blue-600"),
@@ -416,7 +393,9 @@ export default function Penalty3D({
               }
             : undefined,
         onReady: () => {
-          if (!cancelled) setLoading(false);
+          if (cancelled) return;
+          setLoading(false);
+          propsRef.current.onSceneReady?.();
         },
         onError: (error) => {
           console.error("Could not prepare stadium shaders", error);
@@ -428,25 +407,33 @@ export default function Penalty3D({
         updateEntrance,
         updateSurroundings: (delta, entering) =>
           activity.update(delta, stadiumId === "home-ground" || entering),
-        updateAmbience: (time, entering, celebrating) => {
-          if (!entering) ambience.updateMatch(time, celebrating);
+        updateAmbience: (time, entering, celebrating, excited) => {
+          if (!entering) ambience.updateMatch(time, celebrating, excited);
         },
         scene,
         camera,
         renderer,
         ballGroup,
         pGroup,
-        aimArrowGroup,
-        timingRingGroup,
-        net: netGroup,
-        updateNet: goalNet.updateBulge,
+        aimGuide,
+        updateBallFire: (delta, active) => ballFire.update(delta, ballGroup, active),
+        updateTargets: trainingTargets?.update,
+        goalNet,
+        confetti,
+        turfBurst,
+        ballTrail,
+        director,
+        updateVenue: (delta, excitement, celebrating) => {
+          petals?.update(delta);
+          ledBoards?.update(delta, celebrating);
+          floodlights?.update(delta, excitement);
+        },
+        updateContactShadows: contactShadows.update,
         kicker,
         gkData,
         gkGroup,
         goalFrame,
         fan,
-        ringMat,
-        innerCircleMat,
         stadiumData,
       });
 
@@ -474,7 +461,7 @@ export default function Penalty3D({
         document.removeEventListener("visibilitychange", handleVisibility);
         ambience.stop();
         disposeScene(scene);
-        dirLight.shadow.dispose();
+        atmosphere.dispose();
         renderer.dispose();
         if (container.contains(renderer.domElement)) {
           container.removeChild(renderer.domElement);
@@ -514,6 +501,7 @@ export default function Penalty3D({
     createEntrance,
     stadiumId,
     needsPokemon,
+    ballType,
     tvMode,
     tvDiagnostics,
   ]);
@@ -580,7 +568,11 @@ export default function Penalty3D({
             className="rounded-lg bg-green-600 px-5 py-3"
             onClick={(event) => {
               event.stopPropagation();
-              useGameStore.getState().resetGame();
+              const career = useCareerStore.getState();
+              const training = useTrainingStore.getState();
+              if (career.active) career.exitCareer();
+              else if (training.active) training.exit();
+              else useGameStore.getState().resetGame();
             }}
           >
             Back to home

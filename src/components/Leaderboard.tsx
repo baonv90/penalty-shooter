@@ -1,3 +1,4 @@
+import { Trophy } from "lucide-react";
 import { useCareerStore } from "../store/careerStore";
 import { TOTAL_RANKS } from "../constants/careerConfig";
 
@@ -7,9 +8,9 @@ export default function Leaderboard() {
   if (leaderboard.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 gap-3 text-slate-400">
-        <span className="text-5xl">🏆</span>
-        <p className="font-bold text-lg">No scores yet</p>
-        <p className="text-sm">Complete a Solo League run to appear here.</p>
+        <Trophy size={48} aria-hidden="true" />
+        <p className="font-bold text-2xl">No scores yet</p>
+        <p className="text-lg">Complete a Solo League run to appear here.</p>
       </div>
     );
   }
@@ -33,9 +34,9 @@ export default function Leaderboard() {
             <div className="flex-1 min-w-0">
               <p className="font-bold text-white truncate">
                 {entry.name}
-                {isLegend && <span className="ml-2 text-yellow-400 text-xs font-black">LEGEND</span>}
+                {isLegend && <span className="ml-2 text-yellow-400 text-base font-black">Legend</span>}
               </p>
-              <p className="text-xs text-slate-400">
+              <p className="text-base text-slate-300">
                 Rank {entry.maxRank}/{TOTAL_RANKS} · {entry.rankLabel} · {entry.date}
               </p>
             </div>

@@ -19,13 +19,13 @@ const bundle = await build({
   },
   bundle: true, write: false, format: 'esm', platform: 'node', external: ['three'],
 });
-const source = bundle.outputFiles[0].text.replaceAll('"three"', JSON.stringify(import.meta.resolve('three')));
+const source = bundle.outputFiles[0].text.replace(/"(three(?:\/[^"\n]+)?)"/g, (_, name) => JSON.stringify(import.meta.resolve(name)));
 const { createStadiumSurroundings, createStadiumMiniature, createStadiumActivity, createOptimizedStadium,
   createFieldGrass, createFieldMarkings, FIELD, HOME_GROUND_BOULEVARD, getGameCameraFov, getGameCameraPosition,
   createStadiumAmbience } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
 test('Home ground preserves the reference layout and keeps architecture clear of the playing area', () => {
-  const site = createStadiumSurroundings(0xff0000, 0x0000ff, 'home-ground');
+  const site = createStadiumSurroundings('home-ground');
   site.updateMatrixWorld(true);
   const bounds = name => new THREE.Box3().setFromObject(site.getObjectByName(name));
   const rear = bounds('home-ground-rear-residence');
@@ -95,7 +95,7 @@ test('Home ground is a small single-color, single-goal court with no overlapping
   assert.equal(bounds.getSize(new THREE.Vector3()).z, 18);
   const markings = createFieldMarkings('home-ground');
   assert.equal(markings.children.length, 2, 'only court/goal-box lines and one penalty spot');
-  const scene = createStadiumSurroundings(0xff0000, 0x0000ff, 'home-ground');
+  const scene = createStadiumSurroundings('home-ground');
   scene.add(grass); scene.updateMatrixWorld(true);
   assert.equal(scene.getObjectByName('home-ground-far-goal'), undefined);
   assert.equal(markings.children[0].count, 7, 'the compact court keeps four boundary lines and three goal-box lines');
@@ -108,7 +108,7 @@ test('Home ground is a small single-color, single-goal court with no overlapping
 });
 
 test('Home ground has fewer villa windows, trees behind the goal and fenced neighboring maisons', () => {
-  const site = createStadiumSurroundings(0xff0000, 0x0000ff, 'home-ground');
+  const site = createStadiumSurroundings('home-ground');
   const rear = site.getObjectByName('home-ground-rear-residence');
   const front = site.getObjectByName('home-ground-front-two-storey-villa');
   assert.ok(rear.getObjectByName('blue-gray-window-glass').count <= 90);
@@ -136,7 +136,7 @@ test('the closer Home ground camera keeps the goal, ball and kicker in view on p
 });
 
 test('the rear residence has two floors, broad triangular gables and balconies on the upper floor', () => {
-  const site = createStadiumSurroundings(0xff0000, 0x0000ff, 'home-ground');
+  const site = createStadiumSurroundings('home-ground');
   const rear = site.getObjectByName('home-ground-rear-residence');
   const walls = rear.getObjectByName('rear-residence-pale-yellow-stucco');
   const matrix = new THREE.Matrix4();
@@ -173,7 +173,7 @@ test('the rear residence has two floors, broad triangular gables and balconies o
 });
 
 test('parked cars occupy the front, left and covered bays without obstructing the court or each other', () => {
-  const site = createStadiumSurroundings(0xff0000, 0x0000ff, 'home-ground');
+  const site = createStadiumSurroundings('home-ground');
   site.updateMatrixWorld(true);
   const cars = [];
   site.traverse(object => { if (object.userData.parkedCar) cars.push(object); });
@@ -190,7 +190,7 @@ test('parked cars occupy the front, left and covered bays without obstructing th
 });
 
 test('larger varied maisons form close rows beside the residence, with no homes across the boulevard', () => {
-  const site = createStadiumSurroundings(0xff0000, 0x0000ff, 'home-ground');
+  const site = createStadiumSurroundings('home-ground');
   site.updateMatrixWorld(true);
   const neighborhood = site.getObjectByName('home-ground-surrounding-maisons');
   const maisons = neighborhood.children.filter(child => child.userData.maison);

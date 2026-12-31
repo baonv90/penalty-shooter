@@ -139,7 +139,8 @@ export const playKick = () => {
 };
 
 // Tiếng khán đài reo hò bùng nổ khi ghi bàn
-export const playCheer = () => {
+/** `intensity` above 1 is a louder crowd, for goal streaks. */
+export const playCheer = (intensity = 1) => {
   if (isMuted) return;
   initAudio();
   if (!audioCtx) return;
@@ -159,7 +160,7 @@ export const playCheer = () => {
 
   const gain = audioCtx.createGain();
   gain.gain.setValueAtTime(0.05, now);
-  gain.gain.linearRampToValueAtTime(0.25, now + 0.4);
+  gain.gain.linearRampToValueAtTime(0.25 * intensity, now + 0.4);
   gain.gain.exponentialRampToValueAtTime(0.01, now + 2);
 
   noise.connect(filter);
@@ -170,6 +171,15 @@ export const playCheer = () => {
   noise.stop(now + 2);
 
   // Âm giai chiến thắng hòa cùng tiếng reo
+  playChime();
+};
+
+/** The rising notes alone, used when a training target is hit. */
+export const playChime = () => {
+  if (isMuted) return;
+  initAudio();
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
   [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
     const osc = audioCtx!.createOscillator();
     const g = audioCtx!.createGain();

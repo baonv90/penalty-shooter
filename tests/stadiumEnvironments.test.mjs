@@ -24,7 +24,7 @@ const { createStadiumSurroundings, createStadiumActivity, createStadiumDrive, cr
   await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
 test('San Siro has four corner towers and snow caps; London has a working railway', () => {
-  const milan = createStadiumSurroundings(0xff0000, 0x0000ff, 'san-siro');
+  const milan = createStadiumSurroundings('san-siro');
   const towers = [];
   milan.traverse(object => { if (object.name === 'san-siro-corner-tower') towers.push(object); });
   assert.equal(towers.length, 4);
@@ -44,7 +44,7 @@ test('San Siro has four corner towers and snow caps; London has a working railwa
   assert.equal(milan.getObjectByName('snow-covered-alpine-peaks').count, 10);
   const canopy = milan.getObjectByName('san-siro-roof').children.find(mesh => mesh.material?.name === 'gray-concrete-canopy');
   assert.equal(canopy.material.color.getHex(), 0xaeb3b5);
-  const london = createStadiumSurroundings(0xff0000, 0x0000ff, 'stamford-bridge');
+  const london = createStadiumSurroundings('stamford-bridge');
   assert.equal(london.getObjectByName('snow-covered-alpine-peaks'), undefined);
   assert.equal(london.getObjectByName('connected-stadium-roads'), undefined);
   assert.ok(london.getObjectByName('stadium-pedestrian-plaza'));
@@ -60,7 +60,7 @@ test('San Siro has four corner towers and snow caps; London has a working railwa
 });
 
 test('San Siro has seating in the same corner on all floors and an aligned exterior', () => {
-  const stadium = createStadiumSurroundings(0xff0000, 0x0000ff, 'san-siro');
+  const stadium = createStadiumSurroundings('san-siro');
   const bowl = stadium.getObjectByName('san-siro-rectangular-bowl');
   bowl.updateMatrixWorld(true);
   const ray = new THREE.Raycaster(new THREE.Vector3(38, 30, -23), new THREE.Vector3(0, -1, 0));
@@ -74,7 +74,7 @@ test('San Siro has seating in the same corner on all floors and an aligned exter
 });
 
 test('San Siro snow and forecourt have no coplanar rock or sidewalk surfaces', () => {
-  const stadium = createStadiumSurroundings(0xff0000, 0x0000ff, 'san-siro');
+  const stadium = createStadiumSurroundings('san-siro');
   const snow = stadium.getObjectByName('snow-covered-alpine-peaks');
   const rocks = snow.parent.children.find(object => object.isInstancedMesh && object.count === snow.count && object !== snow);
   const faces = geometry => {
@@ -108,7 +108,7 @@ test('multi-floor crowds fit inside each stadium canopy and occupy all four stan
 });
 
 test('Stamford Bridge has closed stand buildings, sloping decks and roof-only trusses', () => {
-  const stadium = createStadiumSurroundings(0xff0000, 0x0000ff, 'stamford-bridge');
+  const stadium = createStadiumSurroundings('stamford-bridge');
   const bowl = stadium.getObjectByName('stamford-bridge-enclosed-stands');
   const roof = stadium.getObjectByName('stamford-bridge-roof');
   assert.ok(bowl);

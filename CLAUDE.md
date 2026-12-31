@@ -39,6 +39,8 @@ React + Three.js penalty shootout game. Zustand manages global state; Three.js s
 
 **Audio** (`src/utils/audio.ts`): Web Audio API sound effects (crowd, kick, save, goal).
 
+**Visuals** (`src/visuals/`): each effect is a small `createX()` module with an `update()`; `src/constants/looks.ts` holds the art direction of every stadium (sky, lights, fog, grass). `cameraDirector.ts` frames each phase with springs. HUD and dialogs share the tokens in `src/styles/hud.css`. Read `VISUAL_DESIGN_GUIDE.md` before changing how the game looks or moves.
+
 **2D fallback** (`src/components/PenaltySpot.tsx`, `PitchBackground.tsx`): canvas-based fallback for devices that can't handle 3D.
 
 ## Key files
@@ -60,9 +62,13 @@ React + Three.js penalty shootout game. Zustand manages global state; Three.js s
 | `src/constants/stadiums.ts` | Stadium theme definitions |
 | `src/constants/gameConfig.ts` | Timing/speed tuning values |
 | `src/utils/tvPreset.ts` | TV render quality presets |
+| `src/constants/looks.ts` | Time of day, lights and colours per stadium |
+| `src/visuals/cameraDirector.ts` | Camera moves for aiming, goals, saves and the finale |
+| `src/styles/hud.css`, `src/styles/menu.css` | Shared look of HUD, dialogs, wipes and menu |
 
 ## Notes
 
 - `MINI_GAME_KNOWLEDGE.md` in the repo root is a detailed implementation guide covering physics math, stadium construction patterns, and character reuse strategies — read it before making changes to the physics or stadium systems.
+- `VISUAL_DESIGN_GUIDE.md` (Vietnamese) holds the design system, motion rules, TV performance lessons and review checklist.
 - `usePenaltyGame.ts` is an older hook, effectively unused; prefer `usePenaltyPhysics`.
 - TypeScript strict mode is **off** (`tsconfig.json`).

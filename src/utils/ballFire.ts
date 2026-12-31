@@ -21,11 +21,11 @@ export function createBallFire(ballMaterial: THREE.MeshStandardMaterial) {
       uniforms: { pixelHeight: { value: 720 } },
       vertexShader: `attribute float heat; varying float vHeat; uniform float pixelHeight;
         void main() { vHeat = heat; vec4 view = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = (0.12 + heat * 0.3) * pixelHeight * projectionMatrix[1][1] * .5 / max(.5, -view.z);
+          gl_PointSize = (0.24 + heat * 0.2) * pixelHeight * projectionMatrix[1][1] * .5 / max(.5, -view.z);
           gl_Position = projectionMatrix * view; }`,
       fragmentShader: `varying float vHeat;
         void main() { float r = length(gl_PointCoord - .5) * 2.0;
-          float alpha = (1.0 - smoothstep(.15, 1.0, r)) * smoothstep(0.0, .35, vHeat);
+          float alpha = (1.0 - smoothstep(.15, 1.0, r)) * smoothstep(.1, .75, vHeat);
           vec3 color = mix(vec3(.85,.12,.01), vec3(1.0,.78,.16), clamp(vHeat * 1.3 - r * .5, 0.0, 1.0));
           gl_FragColor = vec4(color, alpha * .85); }`,
     }),

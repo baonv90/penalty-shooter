@@ -1,13 +1,70 @@
 import { useEffect, useState } from "react";
 import { isOnFire } from "../utils/streak";
+import type { ShotPhase } from "../hooks/useShotCycle";
+import type { ShotOutcome } from "../utils/penaltyPhysics";
 
-export function ShotResultText({ message }: { message: string }) {
+/** Colours the result by what it means for the player who took the shot. */
+export type ResultTone = "goal" | "save" | "miss";
+
+export function resultTone(outcome?: ShotOutcome): ResultTone {
+  if (outcome === "goal") return "goal";
+  return outcome === "save" || outcome === "burn" ? "save" : "miss";
+}
+
+export function ShotResultText({ message, tone, points }: { message: string; tone: ResultTone; points?: { value: number; note: string } }) {
   if (!message) return null;
   return (
-    <div className="absolute inset-x-0 top-3 sm:top-6 flex justify-center px-4 z-30 pointer-events-none">
-      <h2 className="shot-result-text" role="status" aria-live="polite" aria-atomic="true">
-        {message}
+    <div className="shot-result">
+      <h2 key={message} className="shot-result-text" data-tone={tone} role="status" aria-live="polite" aria-atomic="true">
+        <span className="sr-only">{message}</span>
+        <span aria-hidden="true">
+          {message.split("").map((letter, i) => (
+            <span key={i} className="shot-result-letter" style={{ animationDelay: `${0.05 + i * 0.03}s` }}>{letter}</span>
+          ))}
+        </span>
       </h2>
+      {points && (
+        <p className="shot-points">+{points.value.toLocaleString()}{points.note && <span>{points.note}</span>}</p>
+      )}
+    </div>
+  );
+}
+
+const STEPS = [
+  { phase: "aiming", label: "Side" },
+  { phase: "height", label: "Height" },
+  { phase: "timing", label: "Strike on green" },
+] as const;
+
+/** Which of the three presses comes next. */
+export function ShotSteps({ phase }: { phase: ShotPhase }) {
+  const current = STEPS.findIndex((step) => step.phase === phase);
+  if (current < 0) return null;
+  return (
+    <div className="shot-steps">
+      <div role="status" aria-label={`Step ${current + 1} of 3: ${STEPS[current].label}`}>
+        {STEPS.map(({ label }, i) => (
+          <span key={label} className={`shot-step ${i === current ? "is-current" : i < current ? "is-done" : ""}`}>
+            <b>{i + 1}</b>{label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Covers the cut to the next picture and says what it is; a new `id` plays it again. */
+export function ShotWipe({ id, label, color }: { id: number; label: string; color?: string }) {
+  return id ? <Wipe key={id} label={label} color={color} /> : null;
+}
+
+function Wipe(props: { label: string; color?: string }) {
+  // The turn changes while the wipe is on screen; its text must not.
+  const [{ label, color }] = useState(props);
+  return (
+    <div className="shot-wipe" aria-hidden="true">
+      <span className="shot-wipe-band" />
+      <strong>{color && <i className={color} />}{label}</strong>
     </div>
   );
 }
@@ -15,17 +72,17 @@ export function ShotResultText({ message }: { message: string }) {
 export function ReplayBadge() {
   return (
     <div className="shot-replay-frame" role="status">
-      <span className="shot-replay-badge"><span aria-hidden="true" />REPLAY</span>
+      <span className="shot-replay-badge"><span aria-hidden="true" />Replay</span>
       <span className="shot-replay-skip">Tap or press OK to skip</span>
     </div>
   );
 }
 
-export function StreakBadge({ streak, className = "" }: { streak: number; className?: string }) {
+export function StreakBadge({ streak }: { streak: number }) {
   if (!isOnFire(streak)) return null;
   return (
-    <div role="status" className={`shot-streak-badge ${className}`}>
-      <span aria-hidden="true">🔥</span> {streak} in a row!
+    <div role="status" className="shot-streak-badge">
+      {streak} in a row
     </div>
   );
 }

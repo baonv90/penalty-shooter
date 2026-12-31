@@ -11,8 +11,21 @@ import { createStamfordBridgeBowl } from "./createStamfordBridge";
 import { createSanSiroForecourt } from "./createSanSiroForecourt";
 import { createHomeGround } from "./createHomeGround";
 
+/** Everything around the pitch sits a step darker than the players, as it would outside the main lights. */
+export function dimScenery(root: THREE.Object3D, amount: number) {
+  const seen = new Set<THREE.Material>();
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      if (seen.has(material) || !(material.color instanceof THREE.Color)) continue;
+      seen.add(material);
+      material.color.multiplyScalar(amount);
+    }
+  });
+}
+
 /** Static stadium exterior: shared geometry/materials and instanced scenery. */
-export function createStadiumSurroundings(homeColor: number, awayColor: number, stadiumId: StadiumId = "arena") {
+export function createStadiumSurroundings(stadiumId: StadiumId = "arena") {
   if (stadiumId === "home-ground") return createHomeGround(isTVMode());
   const stadium = getStadium(stadiumId);
   const layout = getStadiumLayout(stadiumId);
@@ -85,12 +98,8 @@ export function createStadiumSurroundings(homeColor: number, awayColor: number, 
   }
   if (!milan && !london) group.add(seats);
 
-  // Pitch-side barriers and team-colored boards reuse existing instanced batches.
-  const boardColors = [homeColor, awayColor].map(color => new THREE.MeshBasicMaterial({ color }));
+  // Pitch-side barriers; the LED boards in front of them are animated by the match scene.
   for (const side of [-1, 1]) {
-    for (let z = -2; z <= 42; z += 4) {
-      block(side * 19, 0.55, z, 0.15, 1.1, 3.6, boardColors[Math.abs(z / 4) % 2 < 1 ? 0 : 1]);
-    }
     block(side * 21, 1, 18, 0.1, 0.08, 54, roof);
     for (let z = -8; z <= 44; z += 4) block(side * 21, 0.5, z, 0.08, 1, 0.08, roof);
   }

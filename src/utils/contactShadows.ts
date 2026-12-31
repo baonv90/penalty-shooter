@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import type { GKData } from "./goalkeepers";
 
-/** Soft dark patches on the grass: a cheap stand-in for shadow maps on TVs. */
+/** Soft dark patches on the grass: a cheap stand-in for shadow maps on TVs, and extra weight under the feet elsewhere. */
 export function createContactShadows(
   ball: THREE.Object3D,
   kicker: THREE.Object3D,
   keeper: THREE.Object3D,
+  strength = 1,
 ) {
   const size = 64;
   const canvas = document.createElement("canvas");
@@ -24,7 +25,7 @@ export function createContactShadows(
   const patch = (width: number, depth: number, opacity: number) => {
     const mesh = new THREE.Mesh(
       geometry,
-      new THREE.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ map, transparent: true, opacity: opacity * strength, depthWrite: false }),
     );
     mesh.rotation.x = -Math.PI / 2;
     // Just above the painted lines and penalty spot.
@@ -43,7 +44,7 @@ export function createContactShadows(
       ballPatch.visible = ball.visible;
       ballPatch.position.x = ball.position.x;
       ballPatch.position.z = ball.position.z;
-      ballPatch.material.opacity = 0.6 / (1 + Math.max(0, ball.position.y - 0.15) * 1.5);
+      ballPatch.material.opacity = (0.6 * strength) / (1 + Math.max(0, ball.position.y - 0.15) * 1.5);
       kickerPatch.position.x = kicker.position.x;
       kickerPatch.position.z = kicker.position.z;
       // The human dive moves the hips joint, while Pokémon move the whole group.

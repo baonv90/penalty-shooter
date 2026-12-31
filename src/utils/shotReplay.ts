@@ -6,7 +6,6 @@ const MIN_STEP = 1 / 62;
 
 export interface ReplayExtras {
   ballVisible: boolean;
-  net: number;
 }
 
 /** Records the poses of moving objects during a shot and plays them back at any speed. */
@@ -71,10 +70,7 @@ export function createShotReplay() {
         a += STRIDE;
         b += STRIDE;
       }
-      return {
-        ballVisible: extras[next].ballVisible,
-        net: extras[previous].net + (extras[next].net - extras[previous].net) * mix,
-      };
+      return { ballVisible: extras[next].ballVisible };
     },
   };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Check, ChevronRight, Gift, MapPin, Play, Settings2, Target, Trophy, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowLeft, Check, Gift, MapPin, Play, Settings2, Target, Trophy, Volume2, VolumeX, X } from "lucide-react";
 import { getStadium } from "../constants/stadiums";
 import { useGameStore } from "../store/gameStore";
 import { useCareerStore } from "../store/careerStore";
@@ -83,28 +83,23 @@ export default function HomeScreen({ muted, onToggleMute }: { muted: boolean; on
       <div className="home-vignette" />
       <div className="home-content" ref={homeRef} aria-hidden={panel !== "home" ? true : undefined}>
         <section className="home-hero" aria-labelledby="home-title">
-          <p className="home-eyebrow"><span /> TWO PLAYERS. ONE MOMENT. <span /></p>
-          <h1 id="home-title">PENALTY<span>SHOOTOUT<span className="home-title-dot">.</span></span></h1>
+          <h1 id="home-title">Penalty <span>Shootout</span></h1>
           <p className="home-tagline">{stadiumId === "home-ground" ? "Your home pitch. Make your moment." : "The crowd is waiting. Make your moment."}</p>
           <div className="home-actions">
-            <button type="button" className="home-play" onClick={quickPlay}><Play size={19} fill="currentColor" /><span>Play</span><ChevronRight size={20} /></button>
+            <button type="button" className="home-play" onClick={quickPlay}><Play size={24} fill="currentColor" /><span>Play</span></button>
             <button type="button" className="home-settings" onClick={startSoloLeague}><Trophy size={18} /><span>Solo League</span></button>
             <button type="button" className="home-settings" onClick={startTraining}><Target size={18} /><span>Training Ground</span></button>
             <button type="button" className="home-settings" onClick={() => setPanel("settings")}><Settings2 size={18} /><span>Settings</span></button>
           </div>
-          <p className="home-play-caption">DEFAULT RULES <span>·</span> LOCAL 2 PLAYER <span>·</span> SOLO MODE</p>
         </section>
         <footer className="home-footer">
           <div className="home-tools">
             <button type="button" className="home-icon-button" onClick={onToggleMute} aria-label={muted ? "Unmute audio" : "Mute audio"} aria-pressed={muted} title={muted ? "Unmute audio" : "Mute audio"}>{muted ? <VolumeX size={21} /> : <Volume2 size={21} />}</button>
-            <span className="home-tool-divider" />
-            <button type="button" className="home-icon-button home-stadium-button" onClick={() => setPanel("leaderboard")} aria-label="Leaderboard" title="Leaderboard"><Trophy size={18} /><span>Leaderboard</span><ArrowUpRight size={15} /></button>
-            <span className="home-tool-divider" />
-            <button type="button" className="home-icon-button home-stadium-button" onClick={() => setPanel("rewards")} aria-label={`Rewards, ${beaten} of ${REWARDS.length} unlocked`} title="Rewards"><Gift size={18} /><span>Rewards {beaten}/{REWARDS.length}</span><ArrowUpRight size={15} /></button>
-            <span className="home-tool-divider" />
-            <button type="button" className="home-icon-button home-stadium-button" onClick={() => setPanel("stadiums")} aria-label="Change stadium" title="Change stadium"><StadiumIcon /><span>Change stadium</span><ArrowUpRight size={15} /></button>
+            <button type="button" className="home-icon-button home-stadium-button" onClick={() => setPanel("leaderboard")} aria-label="Leaderboard" title="Leaderboard"><Trophy size={18} /><span>Leaderboard</span></button>
+            <button type="button" className="home-icon-button home-stadium-button" onClick={() => setPanel("rewards")} aria-label={`Rewards, ${beaten} of ${REWARDS.length} unlocked`} title="Rewards"><Gift size={18} /><span>Rewards {beaten}/{REWARDS.length}</span></button>
+            <button type="button" className="home-icon-button home-stadium-button" onClick={() => setPanel("stadiums")} aria-label="Change stadium" title="Change stadium"><StadiumIcon /><span>Change stadium</span></button>
           </div>
-          <div className="home-location"><MapPin size={16} /><div><span className="home-location-caption">TONIGHT'S GROUND</span><span className="home-location-name">{stadium.name}<span>{stadium.city}</span></span></div></div>
+          <div className="home-location"><MapPin size={20} /><div><span className="home-location-name">{stadium.name}</span><span className="home-location-city">{stadium.city}</span></div></div>
         </footer>
       </div>
       {panel !== "home" && (
@@ -112,9 +107,6 @@ export default function HomeScreen({ muted, onToggleMute }: { muted: boolean; on
           <div className={`home-panel ${panel === "settings" || panel === "rewards" ? "home-panel-settings" : ""}`} role="dialog" aria-modal="true" aria-labelledby="home-panel-title" ref={dialogRef}>
             <div className="home-panel-header">
               <div>
-                <p className="home-panel-eyebrow">
-                  {panel === "settings" ? "MAKE IT YOUR MATCH" : panel === "leaderboard" || panel === "rewards" ? "SOLO LEAGUE" : "CHOOSE YOUR GROUND"}
-                </p>
                 <h2 id="home-panel-title">
                   {panel === "settings" ? "Match settings" : panel === "leaderboard" ? "Leaderboard" : panel === "rewards" ? "Rewards" : "Choose your ground"}
                 </h2>

@@ -127,19 +127,18 @@ test('a replay reproduces recorded poses, blends between frames and starts afres
   for (let i = 0; i <= 4; i++) {
     root.position.x = i;
     joint.rotation.z = i * 0.2;
-    replay.record(1 + i * 0.1, { ballVisible: i < 4, net: i / 4 });
+    replay.record(1 + i * 0.1, { ballVisible: i < 4 });
   }
   root.position.x = 99;
-  const middle = replay.apply(1.15);
+  replay.apply(1.15);
   assert.ok(Math.abs(root.position.x - 1.5) < 1e-4);
   assert.ok(Math.abs(joint.rotation.z - 0.3) < 1e-4);
-  assert.ok(Math.abs(middle.net - 0.375) < 1e-4);
   assert.equal(replay.apply(5).ballVisible, false);
   assert.equal(root.position.x, 4);
   replay.begin([root]);
   assert.equal(replay.apply(1), undefined);
   // Long shots stop recording instead of growing without limit.
-  for (let i = 0; i < 1000; i++) replay.record(i / 30, { ballVisible: true, net: 0 });
+  for (let i = 0; i < 1000; i++) replay.record(i / 30, { ballVisible: true });
   assert.ok(replay.end < 6);
 });
 
@@ -212,4 +211,18 @@ test('damaged, unknown or still locked saved choices are ignored', async () => {
 test('ranks beaten before rewards existed are counted from the leaderboard', async () => {
   const page = await visit({ penalty_career_lb: JSON.stringify([{ maxRank: 2 }, { maxRank: 5 }]) });
   assert.equal(page.useRewardStore.getState().beaten, 4);
+});
+
+test('the scoreboard can show a shot before it is recorded, and only once', async () => {
+  const { useGameStore: store } = await visit();
+  store.getState().startGame();
+  store.getState().setLiveShot('goal');
+  assert.equal(store.getState().liveShot, 'goal');
+  assert.equal(store.getState().players[0].shots.length, 0);
+  store.getState().recordShot('goal');
+  assert.equal(store.getState().liveShot, null);
+  assert.deepEqual(store.getState().players[0].shots, ['goal']);
+  store.getState().setLiveShot('miss');
+  store.getState().startGame();
+  assert.equal(store.getState().liveShot, null);
 });

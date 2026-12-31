@@ -35,6 +35,8 @@ interface ShotCycleOptions {
   /** The result (and any replay) has been shown: score it and get ready for the next shot. */
   onComplete: (outcome: ShotOutcome, detail: ShotDetail, shot: TakenShot) => void;
   wantsReplay?: (outcome: ShotOutcome, detail: ShotDetail, shot: TakenShot) => boolean;
+  /** Cover the cut to the next shot with a wipe. */
+  wipes?: boolean;
   /** How long the result stays up, in milliseconds. */
   resultTime?: number;
 }
@@ -43,6 +45,10 @@ const RING_SPEED: Record<Difficulty, number> = { easy: 0.035, medium: 0.05, hard
 const SWEEP_SPEED = 0.018;
 /** Long enough to see the ball settle before the replay starts. */
 const BEFORE_REPLAY = 1300;
+/** The moment at which the wipe in hud.css covers the whole picture. */
+const WIPE_COVERED = 370;
+/** The score follows the result banner, so that each gets its own beat. */
+const SCORE_DELAY = 300;
 
 /** The controls and timing of one shot after another: side, height, strike, result, optional replay. */
 export function useShotCycle(options: ShotCycleOptions) {
@@ -60,6 +66,10 @@ export function useShotCycle(options: ShotCycleOptions) {
   const directionRef = useRef(1);
   const shotRef = useRef(shot);
   const resolvedRef = useRef<{ outcome: ShotOutcome; detail: ShotDetail } | null>(null);
+  const [wipe, setWipe] = useState<{ id: number; to: "replay" | "next" }>({ id: 0, to: "next" });
+  const [scored, setScored] = useState<ShotOutcome>();
+  const scoreTimer = useRef<ReturnType<typeof setTimeout>>();
+  const wiping = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const ringSpeed = RING_SPEED[difficulty];
 
@@ -90,6 +100,9 @@ export function useShotCycle(options: ShotCycleOptions) {
   /** Back to aiming, ready for a new shot. */
   const reset = useCallback(() => {
     clearTimeout(timer.current);
+    clearTimeout(scoreTimer.current);
+    setScored(undefined);
+    wiping.current = false;
     resolvedRef.current = null;
     controlsRef.current.aimValue = 0.5;
     setPhase("aiming");
@@ -102,6 +115,22 @@ export function useShotCycle(options: ShotCycleOptions) {
     latest.current.onComplete(resolved.outcome, resolved.detail, shotRef.current);
   }, [reset]);
 
+  /** Hide a cut: start the wipe now and change the scene while it covers the picture. */
+  const cutTo = useCallback((to: "replay" | "next", change: () => void) => {
+    if (!latest.current.wipes) {
+      change();
+      return;
+    }
+    if (wiping.current) return;
+    wiping.current = true;
+    setWipe(({ id }) => ({ id: id + 1, to }));
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      wiping.current = false;
+      change();
+    }, WIPE_COVERED);
+  }, []);
+
   const press = () => {
     if (introActive) {
       finishIntro();
@@ -109,7 +138,7 @@ export function useShotCycle(options: ShotCycleOptions) {
     }
     if (!playing) return;
     if (phase === "replay") {
-      complete();
+      cutTo("next", complete);
       return;
     }
     if (resolvedRef.current) return;
@@ -148,18 +177,22 @@ export function useShotCycle(options: ShotCycleOptions) {
       if (resolvedRef.current) return;
       resolvedRef.current = { outcome, detail };
       setPhase("result");
+      scoreTimer.current = setTimeout(() => setScored(outcome), SCORE_DELAY);
       const { onResolved, wantsReplay, resultTime } = latest.current;
       onResolved(outcome, detail, shotRef.current);
       const replay = wantsReplay?.(outcome, detail, shotRef.current) ?? false;
       timer.current = setTimeout(
-        () => (replay ? setPhase("replay") : complete()),
+        () => (replay ? cutTo("replay", () => setPhase("replay")) : cutTo("next", complete)),
         replay ? BEFORE_REPLAY : (resultTime ?? (outcome === "burn" ? 2800 : outcome === "save" ? 2200 : 1700)),
       );
     },
-    [complete],
+    [complete, cutTo],
   );
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    clearTimeout(scoreTimer.current);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -173,8 +206,15 @@ export function useShotCycle(options: ShotCycleOptions) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   });
 
+  const endReplay = useCallback(() => cutTo("next", complete), [cutTo, complete]);
+
   return {
     phase,
+    /** The latest wipe: a new `id` for each, and what it leads to. */
+    wipe,
+    outcome: resolvedRef.current?.outcome,
+    /** The outcome again, a moment later, when the score should change. */
+    scored,
     introActive,
     press,
     reset,
@@ -189,7 +229,7 @@ export function useShotCycle(options: ShotCycleOptions) {
       ballTarget: shot.target,
       gkTargetX: shot.keeperX,
       onShotResolved,
-      onReplayEnd: complete,
+      onReplayEnd: endReplay,
     },
   };
 }

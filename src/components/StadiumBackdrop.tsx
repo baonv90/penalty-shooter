@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { StadiumId, getStadium } from "../constants/stadiums";
-import { createStadiumSurroundings } from "./stadium/createStadiumSurroundings";
+import { createStadiumSurroundings, dimScenery } from "./stadium/createStadiumSurroundings";
 import { createStadiumActivity } from "./stadium/createStadiumActivity";
 import { createStadiumDrive } from "./stadium/createStadiumDrive";
 import { createOptimizedPitch, createOptimizedStadium, createPitchLines } from "../utils/models";
@@ -11,6 +11,12 @@ import { useGameStore } from "../store/gameStore";
 import { isTVMode, sizeRenderer } from "../utils/tvPreset";
 import { optimizeStaticScene } from "../utils/optimizeStaticScene";
 import { createHomeGroundGoal } from "./stadium/createHomeGround";
+import { createHills } from "../visuals/hills";
+import { getLook } from "../constants/looks";
+import { getStadiumLayout } from "./stadium/stadiumLayout";
+import { createAtmosphere } from "../visuals/atmosphere";
+import { createPetals } from "../visuals/particles";
+import { createFloodlightGlow, createLedBoards } from "../visuals/venueLights";
 
 export default function StadiumBackdrop({ stadiumId, muted }: { stadiumId: StadiumId; muted: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -33,20 +39,23 @@ export default function StadiumBackdrop({ stadiumId, muted }: { stadiumId: Stadi
       return;
     }
     setUnavailable(false);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.25;
     container.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(stadium.sky);
-    scene.fog = new THREE.Fog(stadium.sky, tvMode ? 150 : 230, tvMode ? 350 : 580);
-    scene.add(new THREE.HemisphereLight(0xe4f3ff, 0x718366, 2));
-    const sun = new THREE.DirectionalLight(0xffe4bf, 2.5);
-    sun.position.set(-70, 100, 40);
-    scene.add(sun);
-    const camera = new THREE.PerspectiveCamera(56, 1, tvMode ? 1 : 0.5, tvMode ? 380 : 850);
+    // The same art direction as the match, so choosing a venue shows what will be played.
+    const look = getLook(stadiumId);
+    const atmosphere = createAtmosphere(renderer, scene, look, tvMode);
+    const ledBoards = stadiumId === "home-ground" ? undefined : createLedBoards(stadiumId);
+    if (ledBoards) scene.add(ledBoards.group);
+    const floodlights = look.floodlit ? createFloodlightGlow(getStadiumLayout(stadiumId).roofHeight, tvMode) : undefined;
+    if (floodlights) scene.add(floodlights.group);
+    const petals = stadiumId === "home-ground" ? createPetals(tvMode) : undefined;
+    if (petals) scene.add(petals.object);
+    if (stadiumId === "home-ground") scene.add(createHills(0x7fa06a, 0xb9d0cf));
+    const camera = new THREE.PerspectiveCamera(56, 1, tvMode ? 1 : 0.5, tvMode ? 700 : 850);
     const crowd = createOptimizedStadium(stadium.seatColor, stadium.awaySeatColor, stadium.seatColor, stadiumId);
     const activity = createStadiumActivity(stadium.seatColor, stadium.awaySeatColor, stadiumId);
-    const surroundings = createStadiumSurroundings(stadium.seatColor, stadium.awaySeatColor, stadiumId);
+    const surroundings = createStadiumSurroundings(stadiumId);
+    dimScenery(surroundings, look.scenery);
     if (tvMode) optimizeStaticScene(surroundings);
     scene.add(createOptimizedPitch(stadiumId), createPitchLines(stadiumId), crowd.stadiumGroup,
       surroundings, activity.group);
@@ -82,7 +91,12 @@ export default function StadiumBackdrop({ stadiumId, muted }: { stadiumId: Stadi
       if (!motion.matches) elapsed += delta;
       drive(elapsed);
       activity.update(motion.matches ? 0 : delta, true);
-      crowd.updateCrowd?.(motion.matches ? 0 : elapsed, false);
+      crowd.updateCrowd?.(motion.matches ? 0 : elapsed);
+      if (!motion.matches) {
+        ledBoards?.update(delta, false);
+        floodlights?.update(delta, 0);
+        petals?.update(delta);
+      }
       ambience.update(0.3);
       renderer.render(scene, camera);
     };
@@ -111,6 +125,7 @@ export default function StadiumBackdrop({ stadiumId, muted }: { stadiumId: Stadi
       ambience.stop();
       ambienceRef.current = undefined;
       disposeScene(scene);
+      atmosphere.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();

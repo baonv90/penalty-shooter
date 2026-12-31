@@ -53,3 +53,7 @@ Runtime alignment and wing poses are changed for flying and tornado saves. Licen
 Original GLB, unmodified: https://github.com/huanghdm88/pokemon-3d-models/blob/main/assets/garden/models/130.glb
 
 Runtime alignment and tail/jaw poses are changed for tail catches and water-beam saves. Licensing remains unverified.
+
+## Barlow and Barlow Condensed
+
+Typefaces by Jeremy Tribby, installed from the `@fontsource/barlow` and `@fontsource/barlow-condensed` packages. SIL Open Font License 1.1.

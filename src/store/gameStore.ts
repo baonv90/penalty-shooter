@@ -58,6 +58,9 @@ interface GameState {
   setTVDiagnostics: (enabled: boolean) => void;
   graphicsMode: "2d" | "3d";
   setGraphicsMode: (mode: "2d" | "3d") => void;
+  /** The shot on screen, shown on the scoreboard before it is recorded. */
+  liveShot: ShotResult | null;
+  setLiveShot: (liveShot: ShotResult | null) => void;
   stadiumId: StadiumId;
   setStadium: (stadiumId: StadiumId) => void;
 }
@@ -109,6 +112,8 @@ export const useGameStore = create<GameState>((set) => ({
   winner: null,
   isNetBulging: false,
   matchId: 0,
+  liveShot: null,
+  setLiveShot: (liveShot) => set({ liveShot }),
 
   setShooting: (status) => set({ isShooting: status }),
   setNetBulge: (status) => set({ isNetBulging: status }),
@@ -124,6 +129,7 @@ export const useGameStore = create<GameState>((set) => ({
         players: newPlayers,
         turn: state.turn === 0 ? 1 : 0,
         isShooting: false,
+        liveShot: null,
         winner: win,
         gamePhase: win ? "gameover" : "playing",
       };
@@ -142,6 +148,7 @@ export const useGameStore = create<GameState>((set) => ({
       gamePhase: "playing",
       isShooting: false,
       isNetBulging: false,
+      liveShot: null,
       matchId: state.matchId + 1,
       turn: 0,
       winner: null,
@@ -190,6 +197,7 @@ export const useGameStore = create<GameState>((set) => ({
       gamePhase: "menu",
       isShooting: false,
       isNetBulging: false,
+      liveShot: null,
       matchId: state.matchId + 1,
       turn: 0,
       winner: null,

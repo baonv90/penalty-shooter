@@ -17,7 +17,7 @@ const bundle = await build({
     build.onLoad({ filter: /.*/, namespace: 'test' }, args => ({ contents: {
       react: 'export const useRef = current => ({ current }); export const useCallback = fn => fn;',
       audio: 'export const playCheer = () => {}; export const playChime = () => {}; export const playGroan = () => {}; export const playKick = () => {}; export const playFireBreath = () => {};',
-      kicker: 'export const KICK_CONTACT_TIME = .72; export const animateKicker = () => {};',
+      kicker: 'export const KICK_CONTACT_TIME = .72; export const KICKER_START = { x: 1, z: 4 }; export const animateKicker = () => {}; export const animateFinale = () => {};',
       fire: `import * as THREE from 'three'; export const createCharizardFire = () => ({ group:new THREE.Group(), light:new THREE.PointLight(), reset(){}, update(){}, destroyBall(position){ globalThis.burnedPosition = position.clone(); } });`,
     }[args.path] }));
   } }],
@@ -60,10 +60,12 @@ test('a fire attack burns once before the goal line, cannot score, and resets th
     const elements = {
       scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), renderer: { render() {}, async compileAsync() {} },
       ballGroup, pGroup: new THREE.Group(), gkGroup: new THREE.Group(), goalFrame: new THREE.Group(),
-      aimArrowGroup: new THREE.Group(), timingRingGroup: new THREE.Group(), net: new THREE.Group(), kicker: {},
+      kicker: {}, aimGuide: { group: new THREE.Group(), update() {} }, goalNet: { hit() {}, setAge() {} },
+      confetti: { fire() {}, clear() {}, update() {} }, turfBurst: { setAge() {} }, ballTrail: { clear() {}, update() {} },
+      director: { baseFov: () => 50, cut() {}, update() {} },
       gkData: { group: keeper, speedMultiplier: 1.65, scale: 1, pokemon: { mouth, animate() {} } },
       pShirtMat: new THREE.MeshStandardMaterial(), pNumberMat: new THREE.MeshBasicMaterial(),
-      ringMat: new THREE.MeshBasicMaterial(), innerCircleMat: new THREE.MeshBasicMaterial(), stadiumData: {},
+      stadiumData: {},
     };
     elements.gkGroup.add(keeper);
     const stop = usePenaltyPhysics(props).startAnimation(elements);

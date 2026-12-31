@@ -12,8 +12,17 @@ import {
   createFemalePlayer,
   type HumanPlayer,
 } from "../utils/humanPlayer";
-import { createKickerCharacter } from "../utils/playerAnimation";
-import { createGoalNet } from "./stadium/createGoalNet";
+import { createKickerCharacter, KICKER_START } from "../utils/playerAnimation";
+import { createGoalNet } from "../visuals/goalNet";
+import { createAtmosphere } from "../visuals/atmosphere";
+import { createAimGuide } from "../visuals/aimGuide";
+import { createBallTrail } from "../visuals/ballTrail";
+import { createCameraDirector } from "../visuals/cameraDirector";
+import { createConfetti, createPetals, createTurfBurst } from "../visuals/particles";
+import { createFloodlightGlow, createLedBoards } from "../visuals/venueLights";
+import { createHills } from "../visuals/hills";
+import { getLook } from "../constants/looks";
+import { getStadiumLayout } from "./stadium/stadiumLayout";
 import { createContactShadows } from "../utils/contactShadows";
 import { useCareerStore } from "../store/careerStore";
 import { useTrainingStore } from "../store/trainingStore";
@@ -21,7 +30,7 @@ import { createStadiumAmbience } from "../utils/stadiumAmbience";
 import { useStadiumEntrance } from "../hooks/useStadiumEntrance";
 import { getGameCameraFov, getGameCameraPosition } from "../utils/gameViewport";
 import { createStadiumActivity } from "./stadium/createStadiumActivity";
-import { createStadiumSurroundings } from "./stadium/createStadiumSurroundings";
+import { createStadiumSurroundings, dimScenery } from "./stadium/createStadiumSurroundings";
 import { usePenaltyPhysics } from "../hooks/usePenaltyPhysics";
 import {
   BALL_RADIUS,
@@ -62,6 +71,8 @@ export interface Penalty3DProps {
   turn?: 0 | 1;
   /** The current player is on a goal streak: the ball burns and the crowd is louder. */
   onFire?: boolean;
+  /** The match is over: the player on screen celebrates to the camera, or takes it hard. */
+  finale?: "win" | "lose";
   /** Training: nobody in goal, and targets to hit instead. */
   keeperless?: boolean;
   targets?: TrainingTarget[];
@@ -176,97 +187,25 @@ export default function Penalty3D(props: Penalty3DProps) {
 
       const scene = new THREE.Scene();
       const stadium = getStadium(stadiumId);
-      scene.background = new THREE.Color(stadium.sky);
-      scene.fog = new THREE.Fog(stadium.sky, 220, 600);
-
+      const look = getLook(stadiumId);
+      const atmosphere = createAtmosphere(renderer, scene, look, tvMode);
       // TVs use cheap contact shadows instead of a shadow map.
-      renderer.shadowMap.enabled = !tvMode;
-      renderer.shadowMap.type = THREE.PCFShadowMap;
-      scene.add(new THREE.AmbientLight(0xffffff, 0.8));
-      const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-      // Centre the shadow frustum on the penalty area while keeping the light's direction.
-      dirLight.target.position.set(0, 0, -1);
-      dirLight.position.set(5, 15, 9);
-      dirLight.castShadow = !tvMode;
-      dirLight.shadow.mapSize.width = 1024; // Giảm map size để tối ưu
-      dirLight.shadow.mapSize.height = 1024;
-      const shadowCamera = dirLight.shadow.camera;
-      shadowCamera.left = -10;
-      shadowCamera.right = 10;
-      shadowCamera.top = 8;
-      shadowCamera.bottom = -8;
-      shadowCamera.near = 5;
-      shadowCamera.far = 32;
-      dirLight.shadow.normalBias = 0.03;
-      scene.add(dirLight, dirLight.target);
+      if (!tvMode) atmosphere.enableShadows();
 
       // 1. SÂN CỎ & KHÁN ĐÀI (Đã Tối Ưu Tối Đa Bằng InstancedMesh)
       scene.add(createOptimizedPitch(stadiumId));
       scene.add(createPitchLines(stadiumId));
 
-      // 3. UI 3D (Mũi Tên & Vòng Canh Nhịp)
-      const aimArrowGroup = new THREE.Group();
-      aimArrowGroup.position.set(0, 0.05, 2);
-      const arrowMesh = new THREE.Mesh(
-        new THREE.ConeGeometry(0.15, 0.6, 8),
-        new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
-      );
-      arrowMesh.rotation.x = -Math.PI / 2;
-      arrowMesh.position.z = -0.8;
-      aimArrowGroup.add(arrowMesh);
-      scene.add(aimArrowGroup);
-
-      const timingRingGroup = new THREE.Group();
-      timingRingGroup.position.set(0, 0.04, 2);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: 0x22c55e,
-        transparent: true,
-        opacity: 0.8,
-        side: THREE.DoubleSide,
-      });
-      const timingRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.2, 0.26, 32),
-        ringMat,
-      );
-      timingRing.rotation.x = -Math.PI / 2;
-      timingRingGroup.add(timingRing);
-      const innerCircleMat = new THREE.MeshBasicMaterial({
-        color: 0x22c55e,
-        transparent: true,
-        opacity: 0.2,
-        side: THREE.DoubleSide,
-      });
-      const innerCircle = new THREE.Mesh(
-        new THREE.CircleGeometry(0.2, 32),
-        innerCircleMat,
-      );
-      innerCircle.rotation.x = -Math.PI / 2;
-      timingRingGroup.add(innerCircle);
-      scene.add(timingRingGroup);
-
-      // Drawn over the keeper and net so the chosen spot is always visible.
-      const aimMarker = new THREE.Group();
-      const markerMat = new THREE.MeshBasicMaterial({
-        color: 0xfacc15,
-        transparent: true,
-        opacity: 0.95,
-        depthTest: false,
-        side: THREE.DoubleSide,
-      });
-      for (const geometry of [new THREE.RingGeometry(0.22, 0.3, 32), new THREE.CircleGeometry(0.07, 16)]) {
-        const mesh = new THREE.Mesh(geometry, markerMat);
-        mesh.renderOrder = 10;
-        aimMarker.add(mesh);
-      }
-      aimMarker.visible = false;
-      scene.add(aimMarker);
+      // 3. UI 3D: hướng sút, độ cao và canh nhịp
+      const aimGuide = createAimGuide();
+      scene.add(aimGuide.group);
 
       // 4. KHUNG THÀNH
       const goalGroup = new THREE.Group();
       goalGroup.position.set(0, 0, -4.04);
       const postMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        roughness: 0.2,
+        roughness: 0.32,
       });
       const postL = new THREE.Mesh(
         new THREE.CylinderGeometry(0.08, 0.08, 2.44, 16),
@@ -289,10 +228,9 @@ export default function Penalty3D(props: Penalty3DProps) {
       crossbar.castShadow = true;
 
       const goalNet = createGoalNet();
-      const netGroup = goalNet.group;
       const goalFrame = new THREE.Group();
       goalFrame.add(postL, postR, crossbar);
-      goalGroup.add(goalFrame, netGroup);
+      goalGroup.add(goalFrame, goalNet.group);
       scene.add(goalGroup);
 
       // 5. QUẢ BÓNG
@@ -339,7 +277,7 @@ export default function Penalty3D(props: Penalty3DProps) {
       const kicker = createKickerCharacter(shooterPlayer);
 
       const pGroup = new THREE.Group();
-      pGroup.position.set(0.8, 0, 4.6);
+      pGroup.position.set(KICKER_START.x, 0, KICKER_START.z);
       pGroup.add(kicker.object);
       scene.add(pGroup);
 
@@ -387,20 +325,35 @@ export default function Penalty3D(props: Penalty3DProps) {
         stadiumId,
       );
       scene.add(stadiumData.stadiumGroup);
-      const surroundings = createStadiumSurroundings(
-        getHexColor(propsRef.current.players[0]?.jerseyColor),
-        getHexColor(propsRef.current.players[1]?.jerseyColor ?? "bg-blue-600"),
-        stadiumId,
-      );
+      const surroundings = createStadiumSurroundings(stadiumId);
+      dimScenery(surroundings, look.scenery);
       // Scenery sits outside the shadow frustum, so keep it out of the shadow pass.
       surroundings.traverse((object) => {
         object.castShadow = false;
       });
       scene.add(tvMode ? optimizeStaticScene(surroundings) : surroundings);
-      const contactShadows = tvMode
-        ? createContactShadows(ballGroup, pGroup, gkGroup)
+      // With a shadow map these only ground the feet; on TVs they are the whole shadow.
+      const contactShadows = createContactShadows(ballGroup, pGroup, gkGroup, tvMode ? 1 : 0.5);
+      scene.add(contactShadows.group);
+
+      // 7. HIỆU ỨNG HÌNH ẢNH
+      const confetti = createConfetti(tvMode);
+      const turfBurst = createTurfBurst(look.grass.dark);
+      const ballTrail = createBallTrail(BALL_RADIUS);
+      scene.add(confetti.object, turfBurst.object, ballTrail.object);
+      const petals = stadiumId === "home-ground" ? createPetals(tvMode) : undefined;
+      if (petals) scene.add(petals.object);
+      if (stadiumId === "home-ground") scene.add(createHills(0x7fa06a, 0xb9d0cf));
+      const ledBoards = stadiumId === "home-ground" ? undefined : createLedBoards(stadiumId);
+      if (ledBoards) scene.add(ledBoards.group);
+      const floodlights = look.floodlit
+        ? createFloodlightGlow(getStadiumLayout(stadiumId).roofHeight, tvMode)
         : undefined;
-      if (contactShadows) scene.add(contactShadows.group);
+      if (floodlights) scene.add(floodlights.group);
+      const director = createCameraDirector(camera, getGameCameraPosition(stadiumId), {
+        reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        baseFov: () => getGameCameraFov(camera.aspect, stadiumId),
+      });
       const activity = createStadiumActivity(
         getHexColor(propsRef.current.players[0]?.jerseyColor),
         getHexColor(propsRef.current.players[1]?.jerseyColor ?? "bg-blue-600"),
@@ -462,21 +415,25 @@ export default function Penalty3D(props: Penalty3DProps) {
         renderer,
         ballGroup,
         pGroup,
-        aimArrowGroup,
-        timingRingGroup,
-        aimMarker,
+        aimGuide,
         updateBallFire: (delta, active) => ballFire.update(delta, ballGroup, active),
         updateTargets: trainingTargets?.update,
-        net: netGroup,
-        updateNet: goalNet.updateBulge,
-        updateContactShadows: contactShadows?.update,
+        goalNet,
+        confetti,
+        turfBurst,
+        ballTrail,
+        director,
+        updateVenue: (delta, excitement, celebrating) => {
+          petals?.update(delta);
+          ledBoards?.update(delta, celebrating);
+          floodlights?.update(delta, excitement);
+        },
+        updateContactShadows: contactShadows.update,
         kicker,
         gkData,
         gkGroup,
         goalFrame,
         fan,
-        ringMat,
-        innerCircleMat,
         stadiumData,
       });
 
@@ -504,7 +461,7 @@ export default function Penalty3D(props: Penalty3DProps) {
         document.removeEventListener("visibilitychange", handleVisibility);
         ambience.stop();
         disposeScene(scene);
-        dirLight.shadow.dispose();
+        atmosphere.dispose();
         renderer.dispose();
         if (container.contains(renderer.domElement)) {
           container.removeChild(renderer.domElement);

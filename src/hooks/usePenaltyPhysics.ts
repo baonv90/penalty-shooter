@@ -13,7 +13,7 @@ import {
 import * as THREE from "three";
 import { getHexColor } from "../utils/textures";
 import {
-  animateKicker,
+  animateFinale, animateKicker,
   KICK_CONTACT_TIME,
   type KickerCharacter,
 } from "../utils/playerAnimation";
@@ -45,6 +45,12 @@ import { createTVProfiler } from "../utils/tvProfiler";
 import { createShotReplay } from "../utils/shotReplay";
 import { findHitTarget, type TrainingTarget } from "../utils/trainingTargets";
 import type { ShotDetail } from "../utils/shotResult";
+import type { ShotOutcome } from "../utils/penaltyPhysics";
+import type { createAimGuide } from "../visuals/aimGuide";
+import type { createBallTrail } from "../visuals/ballTrail";
+import type { createCameraDirector } from "../visuals/cameraDirector";
+import type { createGoalNet } from "../visuals/goalNet";
+import type { createConfetti, createTurfBurst } from "../visuals/particles";
 
 const REPLAY_SPEED = 0.35;
 /** Replays run from just before the strike until shortly after the ball is stopped or in the net. */
@@ -60,7 +66,6 @@ export interface PhysicsElements {
   };
   onReady?: () => void;
   onError?: (error: unknown) => void;
-  updateNet?: (intensity: number) => void;
   updateContactShadows?: (keeper: GKData) => void;
   updateAmbience?: (
     time: number,
@@ -71,22 +76,23 @@ export interface PhysicsElements {
   updateSurroundings?: (delta: number, active: boolean) => void;
   updateEntrance?: (delta: number) => boolean;
   scene: THREE.Scene;
-  camera: THREE.Camera;
+  camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   ballGroup: THREE.Group;
   pGroup: THREE.Group;
   gkGroup: THREE.Group;
   goalFrame: THREE.Group;
-  aimArrowGroup: THREE.Group;
-  timingRingGroup: THREE.Group;
-  net: THREE.Group;
+  aimGuide: ReturnType<typeof createAimGuide>;
+  goalNet: ReturnType<typeof createGoalNet>;
+  confetti: ReturnType<typeof createConfetti>;
+  turfBurst: ReturnType<typeof createTurfBurst>;
+  ballTrail: ReturnType<typeof createBallTrail>;
+  director: ReturnType<typeof createCameraDirector>;
+  /** Boards, lamps and drifting petals; `excitement` runs from 0 to 1. */
+  updateVenue?: (delta: number, excitement: number, celebrating: boolean) => void;
   kicker: KickerCharacter;
   gkData: GKData;
   fan?: import("../utils/humanPlayer").HumanPlayer;
-  ringMat: THREE.MeshBasicMaterial;
-  innerCircleMat: THREE.MeshBasicMaterial;
-  /** Shows the chosen height on the goal plane. */
-  aimMarker?: THREE.Object3D;
   updateBallFire?: (delta: number, active: boolean) => void;
   updateTargets?: (delta: number, targets: TrainingTarget[], hitId?: number) => void;
   stadiumData: StadiumData;
@@ -99,7 +105,6 @@ export function usePenaltyPhysics(
     hasBounced: false,
     ballStartKick: false,
     reboundVel: new THREE.Vector3(),
-    netBulgeTime: 0,
     currentJerseyHex: 0,
     currentName: "",
   });
@@ -170,11 +175,15 @@ export function usePenaltyPhysics(
       let recording = false;
       let replayTime: number | null = null;
       let replayEnded = false;
-      const gameCamera = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
       const reducedMotion =
         typeof window !== "undefined" &&
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       let goalScored = false;
+      let outcomeShown: ShotOutcome | undefined;
+      /** Shot time at which the ball reached the net. */
+      let netHitAt: number | undefined;
+      const netDirection = new THREE.Vector3();
+      let excitement = 0;
       let charizardAction: CharizardAction | null = null;
       let ballBurned = false;
       const fire = propsRef.current.players.some((player) =>
@@ -198,11 +207,22 @@ export function usePenaltyPhysics(
         resolvedAt = shotElapsed;
         saved = outcome === "save" || outcome === "burn";
         goalScored = outcome === "goal";
+        outcomeShown = outcome;
+        if (goalScored && !propsRef.current.targets) elements.confetti.fire(getHexColor(propsRef.current.jerseyColor));
         propsRef.current.onShotResolved?.(outcome, detail);
       };
 
       const phaseIsGoal = () =>
         propsRef.current.phase === "result" && goalScored;
+      const celebration = () =>
+        propsRef.current.players[propsRef.current.turn ?? 0]?.celebration ?? "jump";
+      /** How loud each end of the ground is, from 0 to 1: the scorer's fans, or the keeper's after a save. */
+      const crowdJoy = (): [number, number] => {
+        const { phase, turn = 0, onFire, finale } = propsRef.current;
+        const shooter = phaseIsGoal() || finale === "win" ? 1 : onFire && phase !== "result" ? 0.45 : 0;
+        const other = phase === "result" && saved ? 0.85 : 0;
+        return turn === 0 ? [shooter, other] : [other, shooter];
+      };
       const animate = (timestamp: number) => {
         if (stopped) return;
         animId = requestAnimationFrame(animate);
@@ -257,7 +277,7 @@ export function usePenaltyPhysics(
           elements.gkGroup.add(elements.gkData.group);
           collidesWithKeeper = keeperCollision();
         }
-        const { phase, ballTarget, gkTargetX, jerseyColor } = propsRef.current;
+        const { phase, ballTarget, gkTargetX, jerseyColor, finale } = propsRef.current;
         const {
           scene,
           camera,
@@ -265,12 +285,8 @@ export function usePenaltyPhysics(
           ballGroup,
           pGroup,
           gkGroup,
-          aimArrowGroup,
-          timingRingGroup,
           kicker,
           gkData,
-          ringMat,
-          innerCircleMat,
         } = elements;
 
         const aimValue =
@@ -296,8 +312,11 @@ export function usePenaltyPhysics(
           if (replayTime === null) {
             replayTime = Math.max(replay.start, KICK_CONTACT_TIME - REPLAY_LEAD);
             replayEnded = false;
-            gameCamera.position.copy(camera.position);
-            gameCamera.quaternion.copy(camera.quaternion);
+            elements.confetti.clear();
+            elements.ballTrail.clear();
+            // Put the flames out, so that they start again on the ball instead of where the shot ended.
+            elements.updateBallFire?.(0, false);
+            elements.aimGuide.group.visible = false;
           }
           const last = Math.min(replay.end, resolvedAt + REPLAY_TAIL);
           const progress = THREE.MathUtils.clamp(
@@ -307,15 +326,25 @@ export function usePenaltyPhysics(
           );
           // Behind the net, drifting across from the side the ball is heading for.
           const side = Math.sign(ballTarget[0]) || 1;
-          camera.position.set(
-            side * (reducedMotion ? 1.2 : 2.4 - progress * 1.8),
-            1.9,
-            GOAL.z - GOAL.depth - 2.6,
-          );
-          camera.lookAt(ballTarget[0] * 0.55, 1.05, GOAL.z + 1);
+          const drift = reducedMotion ? 0.5 : THREE.MathUtils.smootherstep(progress, 0, 1);
+          // Pokémon are far wider than a person, so the camera stands back for them.
+          const back = gkData.pokemon ? 1 : 0;
+          camera.position.set(side * (2.7 + back * 0.9 - drift * 2.1), 1.55 + back * 0.6 + drift * 0.35, GOAL.z - GOAL.depth - 1.75);
+          camera.fov = elements.director.baseFov() * (1.12 + back * 0.16 - drift * 0.1);
+          camera.updateProjectionMatrix();
           const frame = replay.apply(replayTime);
           if (frame) ballGroup.visible = frame.ballVisible;
-          elements.updateNet?.(frame?.net ?? 0);
+          // Pan with the ball once it is struck, so that it never leaves the picture.
+          const follow = THREE.MathUtils.smoothstep(replayTime, KICK_CONTACT_TIME, KICK_CONTACT_TIME + 0.3) * 0.6;
+          camera.lookAt(
+            THREE.MathUtils.lerp(ballTarget[0] * (0.25 + drift * 0.4), THREE.MathUtils.clamp(ballGroup.position.x, -4, 4), follow),
+            THREE.MathUtils.lerp(1.15, THREE.MathUtils.clamp(ballGroup.position.y, 0.4, 2.6), follow),
+            GOAL.z + 1.4,
+          );
+          elements.goalNet.setAge(netHitAt === undefined ? -1 : replayTime - netHitAt);
+          elements.turfBurst.setAge(replayTime - KICK_CONTACT_TIME);
+          elements.ballTrail.update(delta * REPLAY_SPEED, ballGroup, camera, replayTime > KICK_CONTACT_TIME && !propsRef.current.onFire);
+          elements.updateVenue?.(delta, 1, goalScored);
           elements.updateContactShadows?.(gkData);
           elements.updateBallFire?.(delta * REPLAY_SPEED, propsRef.current.onFire ?? false);
           profiler?.beforeRender();
@@ -330,43 +359,7 @@ export function usePenaltyPhysics(
         }
         if (replayTime !== null) {
           replayTime = null;
-          camera.position.copy(gameCamera.position);
-          camera.quaternion.copy(gameCamera.quaternion);
-        }
-
-        // NHỊP 1: Định hướng
-        aimArrowGroup.visible =
-          !entering &&
-          !propsRef.current.introActive &&
-          (phase === "aiming" || phase === "height");
-        aimArrowGroup.rotation.y = Math.atan2(
-          -getAimTargetX(aimValue),
-          2 - GOAL.z,
-        );
-
-        // The spot stays visible while timing the strike, as a reminder of where the shot is going.
-        if (elements.aimMarker) {
-          elements.aimMarker.visible = !entering && (phase === "height" || phase === "timing");
-          elements.aimMarker.position.set(
-            getAimTargetX(aimValue),
-            getAimTargetY(propsRef.current.controlsRef?.current.heightValue ?? 0.5),
-            GOAL.z,
-          );
-        }
-
-        // NHỊP 2: Vòng canh nhịp 3D
-        timingRingGroup.visible = !entering && phase === "timing";
-        if (phase === "timing") {
-          const currentScale = scaleValue ?? 1;
-          timingRingGroup.scale.set(currentScale, currentScale, currentScale);
-
-          let ringHexColor = 0xef4444;
-          if (currentScale <= 1.3 && currentScale >= 0.7)
-            ringHexColor = 0x22c55e;
-          else if (currentScale <= 1.8) ringHexColor = 0xfacc15;
-
-          ringMat.color.setHex(ringHexColor);
-          innerCircleMat.color.setHex(ringHexColor);
+          elements.aimGuide.group.visible = true;
         }
 
         const shooting = phase === "shooting" || phase === "result";
@@ -385,8 +378,10 @@ export function usePenaltyPhysics(
                   : "fly";
           }
           shotElapsed += delta;
-          animateKicker(kicker, pGroup, shotElapsed, ballTarget[0], delta,
-            phaseIsGoal() ? propsRef.current.players[propsRef.current.turn ?? 0]?.celebration ?? "jump" : null);
+          animateKicker(kicker, pGroup, shotElapsed, ballTarget[0], delta, {
+            celebration: phaseIsGoal() ? celebration() : null,
+            dejected: resolved && !goalScored && !propsRef.current.targets,
+          });
           if (!state.ballStartKick && shotElapsed >= KICK_CONTACT_TIME) {
             state.ballStartKick = true;
             launchShot(
@@ -405,6 +400,15 @@ export function usePenaltyPhysics(
           postCooldown = 0;
           state.ballStartKick = false;
           state.hasBounced = false;
+          if (outcomeShown) {
+            // A new shot opens on a clean frame.
+            // Practice carries straight on; matches cut behind the wipe.
+            if (!propsRef.current.targets) elements.director.cut();
+            elements.confetti.clear();
+            elements.ballTrail.clear();
+            outcomeShown = undefined;
+          }
+          netHitAt = undefined;
           resolved = false;
           saved = false;
           recording = false;
@@ -415,12 +419,13 @@ export function usePenaltyPhysics(
           fire?.reset();
           pushEffects?.reset();
           ballGroup.visible = true;
-          state.netBulgeTime = 0;
           ballGroup.position.set(0, BALL_RADIUS, 2);
           ballGroup.rotation.set(0, 0, 0);
           state.reboundVel.set(0, 0, 0);
-          animateKicker(kicker, pGroup, -1, 0, delta);
+          if (finale) animateFinale(kicker, pGroup, finale === "win" ? celebration() : null, delta);
+          else animateKicker(kicker, pGroup, -1, 0, delta);
           gkGroup.position.set(0, 0, -3.9);
+          gkGroup.rotation.x = 0;
         }
 
         // A committed, delayed push-off: the keeper cannot follow subsequent ball movement.
@@ -461,6 +466,9 @@ export function usePenaltyPhysics(
           );
           // Hop for joy once the save is made.
           const sinceSave = saved ? shotElapsed - resolvedAt - 0.9 : -1;
+          // Beaten: the head and shoulders drop.
+          const sinceGoal = goalScored ? shotElapsed - resolvedAt - 0.35 : -1;
+          gkGroup.rotation.x = THREE.MathUtils.smoothstep(sinceGoal, 0, 0.45) * 0.3;
           gkGroup.position.y = sinceSave > 0 ? Math.abs(Math.sin(sinceSave * 7)) * 0.35 : 0;
         } else if (gkData.custom) {
           gkGroup.position.x = 0; // lateral motion is baked into the dive keyframes
@@ -668,6 +676,7 @@ export function usePenaltyPhysics(
             } else {
               ballGroup.position.copy(nextPosition);
             }
+            if (goalScored) netDirection.copy(state.reboundVel);
             if (
               goalScored &&
               constrainScoredBall(
@@ -676,7 +685,12 @@ export function usePenaltyPhysics(
                 BALL_RADIUS,
               )
             ) {
-              state.netBulgeTime = 0.25;
+              if (netHitAt === undefined) {
+                netHitAt = shotElapsed - remaining;
+                contactPoint.copy(ballGroup.position);
+                contactPoint.z -= GOAL.z;
+                elements.goalNet.hit(contactPoint, netDirection);
+              }
             }
             if (ballGroup.position.y < BALL_RADIUS) {
               ballGroup.position.y = BALL_RADIUS;
@@ -728,9 +742,13 @@ export function usePenaltyPhysics(
           }
         }
 
-        if (state.netBulgeTime > 0)
-          state.netBulgeTime = Math.max(0, state.netBulgeTime - delta);
-        elements.updateNet?.(state.netBulgeTime / 0.25);
+        elements.goalNet.setAge(netHitAt === undefined ? -1 : shotElapsed - netHitAt);
+        elements.turfBurst.setAge(state.ballStartKick ? shotElapsed - KICK_CONTACT_TIME : -1);
+        elements.confetti.update(delta);
+        const rejoicing = phaseIsGoal() || finale === "win";
+        if (finale === "win" && !elements.confetti.object.visible) elements.confetti.fire(getHexColor(jerseyColor));
+        excitement += ((rejoicing ? 1 : 0) - excitement) * (1 - Math.exp(-delta * 4));
+        elements.updateVenue?.(delta, excitement, rejoicing);
         elements.updateContactShadows?.(elements.gkData);
         elements.updateBallFire?.(delta, !entering && (propsRef.current.onFire ?? false));
         if (propsRef.current.targets)
@@ -744,7 +762,6 @@ export function usePenaltyPhysics(
           if (!resolved || shotElapsed <= resolvedAt + REPLAY_TAIL + 0.1)
             replay.record(shotElapsed, {
               ballVisible: ballGroup.visible,
-              net: state.netBulgeTime / 0.25,
             });
         }
 
@@ -756,9 +773,31 @@ export function usePenaltyPhysics(
           lastCrowdUpdate = time;
           elements.stadiumData.updateCrowd?.(
             time,
-            phaseIsGoal() || (propsRef.current.onFire ?? false),
+            crowdJoy(),
           );
         }
+
+        if (!entering) {
+          elements.director.update(delta, {
+            finale: finale !== undefined,
+            phase,
+            aimX: shooting ? ballTarget[0] : getAimTargetX(aimValue),
+            ball: ballGroup.position,
+            struck: state.ballStartKick,
+            outcome: outcomeShown,
+            sinceOutcome: shotElapsed - resolvedAt,
+          });
+        }
+        elements.aimGuide.update(time, camera, {
+          phase,
+          visible: !entering && !propsRef.current.introActive && !finale,
+          x: getAimTargetX(aimValue),
+          y: getAimTargetY(propsRef.current.controlsRef?.current.heightValue ?? 0.5),
+          scale: scaleValue ?? 1,
+        });
+        const speed = state.reboundVel.length();
+        elements.ballTrail.update(delta, ballGroup, camera,
+          state.ballStartKick && speed > 7 && !ballBurned && !propsRef.current.onFire);
 
         profiler?.beforeRender();
         renderer.render(scene, camera);

@@ -97,7 +97,7 @@ Responses are deliberately simple:
 - Goal: resolve once, reduce velocity, then constrain the ball inside the net using analytic side, roof and back boundaries.
 - Unresolved flight: resolve a miss/frame outcome after the timeout or return-toward-player condition.
 
-`constrainScoredBall` handles net rebound separately from the decorative rope geometry. `createGoalNet` renders a single `LineSegments` grid and changes its Z positions briefly for a bulge; it is not a cloth simulation.
+`constrainScoredBall` handles net rebound separately from the decorative rope geometry. `src/visuals/goalNet.ts` ripples the net from the point of impact in a vertex shader; it is not a cloth simulation.
 
 There are two result guards: the physics loop's `resolved` flag and the controller's `shotResolved` ref. Results stay visible for 1.7 seconds, or 2.8 seconds for a destroyed ball. Timers are cleared on unmount; `recordShot(result, matchId)` rejects stale callbacks from another match.
 

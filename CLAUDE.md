@@ -12,6 +12,7 @@ npm run build     # tsc + Vite build (outputs to dist/)
 npm run deploy    # build + Firebase Hosting deploy
 npm run preview   # Preview production build locally
 npm test          # Run the Node test suite in tests/
+npm run photos    # Play and photograph every scene into photos/ (tools/photos/README.md)
 ```
 
 Build target is Chrome 68 for LG TV webOS 5/6 compatibility — avoid modern JS/CSS that Chrome 68 doesn't support.
@@ -70,5 +71,6 @@ React + Three.js penalty shootout game. Zustand manages global state; Three.js s
 
 - `MINI_GAME_KNOWLEDGE.md` in the repo root is a detailed implementation guide covering physics math, stadium construction patterns, and character reuse strategies — read it before making changes to the physics or stadium systems.
 - `VISUAL_DESIGN_GUIDE.md` (Vietnamese) holds the design system, motion rules, TV performance lessons and review checklist.
+- After a visual change, run `npm run photos -- <scene>` for desktop and TV and look at the `sheet-*.png` files.
 - `usePenaltyGame.ts` is an older hook, effectively unused; prefer `usePenaltyPhysics`.
 - TypeScript strict mode is **off** (`tsconfig.json`).

@@ -82,6 +82,9 @@ public/assets/*
 !public/assets/draco/
 !public/assets/CREDITS.md
 
+# Pictures taken by `npm run photos`
+/photos/
+
 # misc
 .DS_Store
 *.pem

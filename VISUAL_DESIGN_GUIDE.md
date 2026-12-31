@@ -104,7 +104,7 @@ Nếu tất cả nổ ra ở 0 ms, người chơi chỉ thấy lộn xộn.
 
 ### Quy trình "chụp – phê bình – sửa"
 
-1. Điều khiển đồng hồ của game để chụp đúng từng khoảnh khắc: ngắm, sút, ghi bàn, cứu thua, quay chậm, thắng.
+1. Điều khiển đồng hồ của game để chụp đúng từng khoảnh khắc: ngắm, sút, ghi bàn, cứu thua, quay chậm, thắng. Lệnh `npm run photos` làm việc này (xem `tools/photos/README.md`).
 2. Xếp ảnh thành một bảng. Lỗi nhịp điệu và lỗi bố cục hiện ra ngay.
 3. Nhờ một người **không viết mã** chấm theo tiêu chí cố định: bố cục, ánh sáng, chất liệu, chuyển động, phản hồi khi ngắm, HUD, menu, tổng thể. Điểm đạt là 8/10.
 4. Tách góp ý thành **bắt buộc** và **nên có**. Sửa hết phần bắt buộc rồi chấm lại.
